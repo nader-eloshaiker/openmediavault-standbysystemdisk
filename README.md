@@ -1,5 +1,8 @@
 # openmediavault-standbysystemdisk
 
+**[🌐 Project website](https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/)** ·
+[🐞 Report a problem](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/issues)
+
 An [OpenMediaVault](https://www.openmediavault.org/) 8 plugin that keeps
 a **startable copy of the system disk** on a second disk, refreshed every
 night and before every update.

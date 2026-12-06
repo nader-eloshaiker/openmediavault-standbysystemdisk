@@ -7,11 +7,10 @@ fork. This file stays in this repository; it is never sent to the fork.
 
 | Repository | Role |
 |-|-|
-| `nader-eloshaiker/openmediavault-standbysystemdisk` (`origin`) | The source. All development happens here: README, issues, GitHub releases. |
-| `nader-eloshaiker/openmediavault-standbysystemdisk-site` | The website, https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk-site/ (once public). Never sent to the fork. |
+| `nader-eloshaiker/openmediavault-standbysystemdisk` (`origin`) | The source. All development happens here: README, issues, GitHub releases, and the website in `docs/` (GitHub Pages from `main /docs`, https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/ once public), which is never sent to the fork. |
 | `OpenMediaVault-Plugin-Developers/openmediavault-standbysystemdisk` (`upstream`) | The omv-extras fork, maintained by Aaron Murray (`ryecoaaron`), once he creates it. omv-extras builds its package from here. We have read access only. |
 
-Both repositories here are private until the owner makes them public.
+This repository is private until the owner makes it public.
 Before asking for the fork, `os-clone --reverse` (rebuilding a replaced
 main disk from the standby) must exist; see docs/design.md.
 

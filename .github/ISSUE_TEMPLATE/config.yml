@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Project website
+    url: https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/
+    about: What the plugin does, what it needs and common questions.
   - name: Problems in openmediavault itself
     url: https://github.com/openmediavault/openmediavault/issues
     about: Storage, updates and the rest of OMV.

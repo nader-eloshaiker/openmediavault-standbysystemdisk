@@ -16,4 +16,4 @@ addresses and serial numbers. -->
 - [ ] os-clone changes are in `docs/engine-contract.md`
 - [ ] New config fields: version bumped in `debian/changelog` and a confdb
       migration added
-- [ ] README updated if behaviour changed
+- [ ] README and the website (`docs/index.md`) updated if behaviour changed

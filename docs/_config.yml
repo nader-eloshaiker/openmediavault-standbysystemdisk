@@ -1,0 +1,45 @@
+# GitHub Pages site for openmediavault-standbysystemdisk, built from docs/ on main.
+title: openmediavault-standbysystemdisk
+description: >-
+  Free OpenMediaVault plugin that keeps a startable copy of the system disk
+  on a second disk, refreshed every night and before every update. If the
+  system disk dies or an update breaks something, start from the copy.
+url: https://nader-eloshaiker.github.io
+baseurl: /openmediavault-standbysystemdisk
+lang: en
+# Preview image for links shared on social sites and chat apps.
+image: /images/banner.png
+theme: jekyll-theme-cayman
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false
+# Who made the sites, for search engines (jekyll-seo-tag).
+author:
+  name: Nader Eloshaiker
+  url: https://github.com/nader-eloshaiker
+social:
+  name: Nader Eloshaiker
+  links:
+    - https://github.com/nader-eloshaiker
+    - https://medium.com/@nader.eloshaiker
+
+defaults:
+  - scope: {path: ""}
+    values: {image: /images/banner.png}
+  - scope: {path: googlef4b3a21d0a442387.html}
+    values: {sitemap: false}
+
+github:
+  is_project_page: true
+  repository_url: https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk
+# Maintainer notes, not useful to visitors: the search notes and the
+# developer documents that share docs/ with the site.
+exclude:
+  - seo-notes.md
+  - design.md
+  - engine-contract.md
+  - testing.md

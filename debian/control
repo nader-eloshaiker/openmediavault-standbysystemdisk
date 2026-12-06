@@ -5,7 +5,7 @@ Priority: optional
 Maintainer: Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13), python3
 Standards-Version: 4.7.2
-Homepage: https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk
+Homepage: https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/
 Vcs-Git: https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk.git
 Vcs-Browser: https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk
 

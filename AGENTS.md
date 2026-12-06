@@ -49,13 +49,13 @@ workbench) configures it.
 | `srv/salt/omv/deploy/standbysystemdisk/` | settings files, timer schedule, apt hook |
 | `usr/share/openmediavault/` | datamodel, RPC (`StandbySystemDisk`), engine module, workbench (System › Standby system disk: Status, Settings, Disks), dashboard widget |
 | `debian/` | packaging; units `standbysystemdisk-clone.{service,timer}` and `standbysystemdisk-watch.{service,timer}` |
-| `docs/` | `design.md` (decisions), `engine-contract.md` (os-clone), `testing.md` (VM plan) |
+| `docs/` | developer documents: `design.md` (decisions), `engine-contract.md` (os-clone), `testing.md` (VM plan) |
+| `docs/` (the rest) | the website (GitHub Pages from `main /docs`, https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/); `_config.yml` keeps the developer documents and `seo-notes.md` off it; never sent to the fork |
 | `tools/upstream-release.sh` | builds the release branch for the omv-extras fork (MAINTAINING.md) |
 | `tools/nas-deploy.sh`, `tools/fake-os-clone` | test installs on a NAS or VM |
 
-Repositories: this one is `nader-eloshaiker/openmediavault-standbysystemdisk`;
-the website is `nader-eloshaiker/openmediavault-standbysystemdisk-site`.
-Both are private for now. How changes, releases and the omv-extras fork
+Repository: `nader-eloshaiker/openmediavault-standbysystemdisk`, private
+for now; the website is in `docs/`. How changes, releases and the omv-extras fork
 work is in [MAINTAINING.md](MAINTAINING.md): branch, pull request, CI
 `build` must pass, squash or rebase merge; `main` takes no direct pushes.
 
