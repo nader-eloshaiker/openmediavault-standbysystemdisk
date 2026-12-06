@@ -54,10 +54,10 @@ system disk, LVM, RAID, encryption) is refused with exit 9.
 Running from the standby (marker in `/proc/cmdline`, or `/` or `/boot`
 on a standby device), nothing copies itself (exit 3) and apt goes ahead.
 
-After a copy made before an update, scheduled copies are skipped for
-`HOLD_AFTER_UPDATE_DAYS` (Settings: *Keep the copy from before an
-update*), so the system from before the update survives a while. Clone
-now always runs.
+With `SCHEDULED_COPY="always"`, scheduled copies are skipped for
+`HOLD_AFTER_UPDATE_DAYS` after a copy made before an update (Settings:
+*Keep the copy from before an update*), so the system from before the
+update survives a while. Clone now always runs.
 
 With `SCHEDULED_COPY="settled"`, scheduled and pre-update runs copy a
 change only once the system has stayed the same for `SETTLE_DAYS`

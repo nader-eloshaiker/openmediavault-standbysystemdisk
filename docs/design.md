@@ -18,10 +18,6 @@ nightly and before every apt run covers both failures:
 - **Bad update**: choose **OMV standby** in the boot menu; it holds the
   system as it was before the update.
 
-The second case holds for *Keep the copy from before an update* (default
-2 days): scheduled copies are skipped that long after a copy made by the
-apt hook. Then the next scheduled copy replaces it.
-
 A copy made by the clock trusts that the system is good at that moment,
 and the likely trouble is a change that breaks something during the
 day: it would reach the standby that night, and few people pause copies
@@ -168,9 +164,9 @@ resumes them.
   plugins. An OMV 9 release is a new line, tested again.
 - `omv-release-upgrade` runs apt, so the hook copies the OMV 8 system to
   the standby first. If the upgrade goes wrong, the standby starts OMV 8.
-- After a major upgrade, the next scheduled copy replaces that OMV 8
-  copy. The README advises turning the schedule off for a few days around
-  a major upgrade.
+- After a major upgrade, the OMV 9 system reaches the standby only once
+  it has settled. The README advises **Pause / resume copies** to keep
+  the OMV 8 copy longer.
 
 ## Open questions
 

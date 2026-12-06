@@ -97,8 +97,7 @@ an unsettled system is not copied: the update goes ahead, and the
 standby keeps the last settled system, which is from before the update
 too. Otherwise the system is copied first. If that copy fails, **the
 update does not go ahead**, so the standby always holds a system that
-worked. To update
-anyway, turn the option off, or run apt with `STANDBYSYSTEMDISK_SKIP=1`:
+worked. To update anyway, turn the option off, or run apt with `STANDBYSYSTEMDISK_SKIP=1`:
 
 ```sh
 STANDBYSYSTEMDISK_SKIP=1 apt-get upgrade
