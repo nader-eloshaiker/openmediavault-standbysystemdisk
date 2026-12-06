@@ -5,16 +5,20 @@ a **startable copy of the system disk** on a second disk, refreshed every
 night and before every update.
 
 - **The system disk dies**: the NAS starts from the copy by itself.
+  (With the USB stick layout, if the disk dies but its stick still
+  works, choose **OMV standby** in the boot menu.)
 - **An update breaks something**: choose **OMV standby** in the boot
   menu to start the system as it was before the update.
 
 Your data disks are never copied or touched. Only the disk OMV itself
 runs from is copied.
 
-> **Status: in development.** The copying is done by **os-clone**, which
-> is included. It passes a full copy test on disk images, but a start
-> from the copy has not yet been tested on a VM or a NAS. See
-> [docs/testing.md](docs/testing.md).
+> **Status: not released yet.** The copying is done by **os-clone**,
+> which is included. It passes a full copy test on disk images in both
+> layouts, and on the reference NAS (USB stick layout) the copy, a start
+> from it and the way back all work. Not tested yet: the one-disk layout
+> on real hardware. Rebuilding a replaced main disk from the copy is not
+> automated yet. See [docs/testing.md](docs/testing.md).
 
 ## Why not a mirror?
 
@@ -115,8 +119,8 @@ Updates go ahead without a copy while paused.
 The upgrade runs through apt, so the standby gets the system from just
 before it. It is kept for the days set in *Keep the copy from before an
 update*, then replaced by the next scheduled copy. To keep it longer
-while you check the upgraded system, set *Copy automatically* to *No*,
-then turn it back on.
+while you check the upgraded system, click **Pause / resume copies**,
+and click it again when you are happy.
 
 ## Building
 
