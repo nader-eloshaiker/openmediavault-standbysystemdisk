@@ -108,7 +108,7 @@ OpenMediaVault 8.
 
 Yes: [openmediavault-qnap](https://nader-eloshaiker.github.io/openmediavault-qnap/)
 for fans, lights and buttons, and
-[openmediavault-spindown](https://nader-eloshaiker.github.io/omv-spindown-site/)
+[openmediavault-spindown](https://nader-eloshaiker.github.io/openmediavault-spindown/)
 for hard disks that never go to sleep.
 
 ## License
