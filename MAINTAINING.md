@@ -35,9 +35,9 @@ tools/github-settings.sh
 ```
 
 It applies the merge settings and the two rulesets in `tools/` (the same
-as omv-spindown-plugin's). Then make the website repository public and
-turn on its GitHub Pages (Settings › Pages: branch `main`, folder `/`),
-and add it to Search Console (the site carries the verification file).
+as openmediavault-spindown's). Then turn on GitHub Pages (Settings ›
+Pages: branch `main`, folder `/docs`) and add the site to Search Console
+(`docs/` carries the verification file; see `docs/seo-notes.md`).
 
 ## Day to day
 
