@@ -3,5 +3,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="{{ '/favicon-32.png' | relative_url }}">
 <link rel="apple-touch-icon" sizes="180x180" href="{{ '/apple-touch-icon.png' | relative_url }}">
 <meta name="theme-color" content="#134e4a">
+<!-- Cayman draws .btn white for the header; make buttons in the page visible. -->
+<style>
+  .main-content .btn { color: #157a6e; background-color: #f3f6fa; border-color: #157a6e; }
+  .main-content .btn:hover { color: #fff; background-color: #157a6e; border-color: #157a6e; }
+</style>
 {% if page.noindex %}<meta name="robots" content="noindex, follow">{% endif %}
 {% if page.url == "/" %}{% include software-jsonld.html %}{% endif %}

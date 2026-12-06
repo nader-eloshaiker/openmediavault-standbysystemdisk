@@ -17,12 +17,13 @@ the same for 2 days).
 Your data disks are never copied or touched. Only the disk OMV itself
 runs from is copied.
 
-> **Status: not released yet.** The copying is done by **os-clone**,
-> which is included. It passes a full copy test on disk images in both
-> layouts, and on the reference NAS (USB stick layout) the copy, a start
-> from it and the way back all work. Not tested yet: the one-disk layout
-> on real hardware. Rebuilding a replaced main disk from the copy is not
-> automated yet. See [docs/testing.md](docs/testing.md).
+> **Status: not released yet.** The copying is done by **os-clone**, a
+> command-line tool installed with the plugin (`/usr/sbin/os-clone`); the
+> plugin runs it for you. It passes a full copy test on disk images in
+> both layouts, and on the reference NAS (USB stick layout) the copy, a
+> start from it and the way back all work. Rebuilding a replaced main
+> disk from the copy (`os-clone --reverse`) passes on disk images and in
+> a UEFI VM (one-disk layout). See [docs/testing.md](docs/testing.md).
 
 ## Why not a mirror?
 
@@ -129,9 +130,11 @@ on. Then:
 1. Fit a new main system disk (and, with the USB stick layout, a new
    stick). To reuse the old disk, wipe it first in Storage › Disks:
    nothing is ever written over a disk that holds something.
-2. While still running from the standby, rebuild the main system on it,
-   as root. Use the serial numbers shown in Storage › Disks; try it with
-   `--dry-run` first:
+2. While still running from the standby, rebuild the main system on it.
+   This is the one step not on the web UI: log in to the NAS as root
+   (over SSH, or at its screen and keyboard) and run **os-clone**, the
+   copy tool the plugin uses. Use the serial numbers shown in Storage ›
+   Disks; try it with `--dry-run` first:
 
    ```sh
    os-clone --reverse --to NEW_DISK_SERIAL --dry-run

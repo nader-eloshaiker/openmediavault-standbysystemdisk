@@ -62,7 +62,11 @@ system disks are not supported. The Status page says so.
 
 ## How it works
 
-The copy is made by **os-clone**, which comes with the plugin. It copies
+The copy is made by **os-clone**, a command-line tool that is installed
+with the plugin (`/usr/sbin/os-clone`). You do not run it yourself: the
+plugin runs it at the scheduled time, before updates, and when you click
+**Clone now**. The one time you type it is to rebuild a main system
+disk, below. It copies
 the running system with `rsync` to the standby, then points the copy at
 its own disk: its `fstab`, its GRUB boot menu and its kernel settings
 name the standby's own partitions. It checks the result, and adds one
@@ -72,8 +76,9 @@ the USB stick layout, if the main disk dies but its stick still works,
 the stick starts and cannot find the system: choose **OMV standby** in
 the boot menu.)
 
-The copy says what it is: its login screen shows `STANDBY CLONE from
-<date>`, and the plugin's Status page warns when the NAS runs from it.
+The copy says what it is: its login screen shows *STANDBY CLONE from*
+and the date of the copy, and the plugin's Status page warns when the
+NAS runs from it.
 Nothing copies itself while it runs from the standby.
 
 ## Common questions
@@ -89,10 +94,21 @@ the system keeps changing, it warns you and suggests **Clone now**.
 
 ### What happens after the NAS has started from the copy?
 
-It runs as normal, from the copy. To get a main system disk again, fit
-a new empty disk and run `os-clone --reverse --to SERIAL` while still
-running from the copy: it copies the system, with the work you did, to
-the new disk and makes it start first.
+It runs as normal, from the copy. To get a main system disk again:
+
+1. Fit a new, empty disk (and, with the USB stick layout, a new stick).
+2. While the NAS still runs from the copy, log in to it as root (over
+   SSH, or at its own screen and keyboard).
+3. Run `os-clone --reverse --to SERIAL`, with the new disk's serial
+   number from Storage › Disks. With the USB stick layout, add
+   `--to-boot SERIAL` for the new stick. Add `--dry-run` first to see
+   what it would do.
+4. Restart. The NAS starts from the new disk.
+
+os-clone copies the running system, with the work you did on it, to the
+new disk, and puts the new disk first in the boot order. It only writes
+to disks that are empty, so a wrong serial number cannot destroy
+anything.
 
 Back on the main disk, the plugin sees that the copy was started and
 does **not** copy over it: copies pause until you click **Pause / resume
