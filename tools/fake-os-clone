@@ -27,6 +27,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --check) mode=check ;;
         --reverse) mode=reverse ;;
+        --note-changes) exit 0 ;;
         --trigger) shift; trigger=$1 ;;
         --trigger=*) trigger=${1#--trigger=} ;;
         *) echo "fake-os-clone: unknown argument $1" >&2; exit 2 ;;

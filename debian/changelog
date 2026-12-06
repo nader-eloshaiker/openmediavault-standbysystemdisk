@@ -16,9 +16,12 @@ openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
     by themselves when the standby has been started, so a standby that
     holds work, or a main disk still being repaired, is never copied over
     without asking.
-  * Scheduled copies run only when the system has changed since the last
-    good copy (packages, settings, boot files and a few folders; not logs
-    or caches), or every time, as chosen in Settings.
+  * Changes are copied once they have settled: a change (packages,
+    settings, boot files and a few folders; not logs or caches) reaches
+    the standby only after the system has stayed the same for a set
+    number of days (2 by default), also before updates, so a change that
+    breaks something is not copied before anyone notices. The Status page
+    shows what is waiting. Every time is still a choice in Settings.
   * os-clone --reverse: when the main disk has died, rebuild the main
     system from the standby on a new, empty disk (and stick), from the
     command line while running from the standby.

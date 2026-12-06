@@ -212,27 +212,45 @@ mount -o ro "$(blkid -L omv-standby)" /c
 test ! -e /c/root/gone-next-time || fail "deleted file kept"
 umount /c
 
-say "Scheduled copies only when the system has changed"
-echo 'SCHEDULED_COPY="changed"' >> /m/etc/os-clone/os-clone.conf
+say "Settled copies: a change is copied once the system stays the same"
+# SETTLE_DAYS=0.0002 is about 17 seconds.
+printf 'SCHEDULED_COPY="settled"\nSETTLE_DAYS="0.0002"\n' >> /m/etc/os-clone/os-clone.conf
+stamp() { mount -o ro "$(blkid -L omv-standby)" /c; sed -n 's/^cloned=//p' /c/etc/os-clone/standby-stamp; umount /c; }
 expect 0 --trigger manual           # a good copy saves the fingerprint
-test -s /m/var/lib/os-clone/fingerprint || fail "no fingerprint after a copy"
+python3 -c 'import json; d=json.load(open("/m/var/lib/os-clone/fingerprint")); assert d["digest"] and d["areas"]' \
+    || fail "no fingerprint after a copy"
 out=$(oc --trigger timer 2>&1) && rc=0 || rc=$?
 echo "$out"
 [ "$rc" = 7 ] || fail "unchanged system copied (exit $rc)"
-grep -q 'nothing that makes up the system has changed' <<<"$out" || fail "skip message"
-python3 -c 'import json; s=json.load(open("/m/var/lib/os-clone/status.json")); assert s["result"]=="skipped" and s["last_unchanged"] >= s["last_clone"], s' \
-    || fail "status after an unchanged run"
+grep -q 'nothing that makes up the system has changed' <<<"$out" || fail "unchanged message"
 echo noise >> /m/var/log/os-clone-test.log
 echo 'ls' >> /m/root/.bash_history
 expect 7 --trigger timer            # logs and history do not count
-expect 0 --trigger manual           # Clone now always copies
-echo 'changed' > /m/etc/os-clone-test.conf
-expect 0 --trigger timer            # a settings change does
-expect 7 --trigger timer
+before=$(stamp)
+echo one > /m/etc/os-clone-test.conf
+out=$(oc --trigger timer 2>&1) && rc=0 || rc=$?
+echo "$out"
+[ "$rc" = 7 ] || fail "an unsettled change was copied (exit $rc)"
+grep -q 'changes are copied once the system has stayed the same' <<<"$out" || fail "waiting message"
+grep -q '"/etc"' /m/var/lib/os-clone/changes.json || fail "changes.json: area"
+expect 7 --trigger apt              # not before an update either
+expect 0 --note-changes
+[ "$(stamp)" = "$before" ] || fail "the standby was written before the change settled"
+sleep 10
+echo two > /m/etc/os-clone-test.conf  # a new change restarts the count
+expect 0 --note-changes
+sleep 10
+expect 7 --trigger timer            # 20 s after the first change, 10 s after the second
+sleep 10
+expect 0 --trigger timer            # settled: copied
+[ "$(stamp)" != "$before" ] || fail "the settled change was not copied"
+test ! -e /m/var/lib/os-clone/changes.json || fail "changes.json kept after the copy"
+echo three > /m/etc/os-clone-test.conf
+expect 0 --trigger manual           # Clone now copies at once
 rm /m/var/lib/os-clone/fingerprint
 expect 0 --trigger timer            # no fingerprint: copy
 rm /m/etc/os-clone-test.conf
-sed -i '/^SCHEDULED_COPY=/d' /m/etc/os-clone/os-clone.conf
+sed -i '/^SCHEDULED_COPY=/d; /^SETTLE_DAYS=/d' /m/etc/os-clone/os-clone.conf
 expect 0 --trigger timer            # SCHEDULED_COPY unset: always
 
 say "A standby that was started is left alone"

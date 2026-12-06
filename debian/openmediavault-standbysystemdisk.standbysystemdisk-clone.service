@@ -9,8 +9,8 @@ Type=oneshot
 # clone tool, or when the NAS is running from the standby disk.
 ExecCondition=/usr/sbin/omv-standbysystemdisk may-run-scheduled
 ExecStart=/usr/sbin/omv-standbysystemdisk run clone --trigger=timer
-# 3: running from the standby; 7: skipped, keeping the copy made before
-# an update (Settings: Keep the copy from before an update); 10: the
+# 3: running from the standby; 7: skipped (nothing changed, changes not
+# settled yet, or keeping the copy made before an update); 10: the
 # standby was started since the last copy, so copies pause.
 SuccessExitStatus=3 7 10
 # Copy in the background of everything else.

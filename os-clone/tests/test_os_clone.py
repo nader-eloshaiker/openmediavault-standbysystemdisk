@@ -496,22 +496,27 @@ class TestPackagingFiles(unittest.TestCase):
             self.assertIn(f, oc.ROOT_EXCLUDES)
 
 
-class TestCopyWhenChanged(unittest.TestCase):
-    """SCHEDULED_COPY="changed": a scheduled run copies only on a change."""
+class TestSettledCopies(unittest.TestCase):
+    """SCHEDULED_COPY="settled": copy a change once the system has stayed
+    the same for SETTLE_DAYS."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         r = self.root = self.tmp.name
         for d in ("etc/openmediavault", "var/lib/dpkg", "var/log", "boot",
-                  "root/.cache", "opt/app", "home"):
+                  "root/.cache", "opt/app", "home", "state"):
             os.makedirs(os.path.join(r, d))
         self.write("etc/openmediavault/config.xml", "<config/>")
         self.write("var/lib/dpkg/status", "Package: a\n")
         self.write("boot/vmlinuz-1", "k")
         self.write("opt/app/compose.yml", "services: {}")
-        self.s = dict(SETTINGS, scheduled_copy="changed")
+        self.s = dict(SETTINGS, scheduled_copy="settled", settle_days=2.0)
+        self.old = oc.FINGERPRINT, oc.CHANGES
+        oc.FINGERPRINT = os.path.join(r, "state", "fingerprint")
+        oc.CHANGES = os.path.join(r, "state", "changes.json")
 
     def tearDown(self):
+        oc.FINGERPRINT, oc.CHANGES = self.old
         self.tmp.cleanup()
 
     def write(self, rel, text, mtime=None):
@@ -522,7 +527,18 @@ class TestCopyWhenChanged(unittest.TestCase):
             os.utime(path, (mtime, mtime))
 
     def fp(self, s=None, excludes=()):
-        return oc.fingerprint(s or self.s, list(excludes), root=self.root)
+        return oc.fingerprint(s or self.s, list(excludes), root=self.root)[0]
+
+    def save(self, when=1000):
+        d, a = oc.fingerprint(self.s, [], root=self.root)
+        oc.write_json_file(oc.FINGERPRINT, {"digest": d, "areas": a,
+                                            "copied": when})
+
+    def track(self, now):
+        d, a = oc.fingerprint(self.s, [], root=self.root)
+        return oc.track_changes(oc.read_fingerprint(), d, a, now)
+
+    # -- the fingerprint ---------------------------------------------------
 
     def test_same_system_same_fingerprint(self):
         self.assertEqual(self.fp(), self.fp())
@@ -559,25 +575,80 @@ class TestCopyWhenChanged(unittest.TestCase):
         self.assertNotEqual(self.fp(), self.fp(dict(self.s,
                                                     root_serial="OTHER")))
 
-    def test_only_scheduled_runs_skip(self):
-        copy = {"root": "copy"}
-        self.assertTrue(oc.unchanged(self.s, "timer", copy, "a", "a"))
-        for trigger in ("manual", "apt"):
-            self.assertFalse(oc.unchanged(self.s, trigger, copy, "a", "a"))
-        self.assertFalse(oc.unchanged(self.s, "timer", copy, "a", "b"))
-        self.assertFalse(oc.unchanged(self.s, "timer", copy, "", ""))
-        self.assertFalse(oc.unchanged(self.s, "timer", {"root": "empty"},
-                                      "a", "a"))
-        self.assertFalse(oc.unchanged(dict(self.s, scheduled_copy="always"),
-                                      "timer", copy, "a", "a"))
+    # -- tracking changes --------------------------------------------------
 
-    def test_setting(self):
+    def test_no_change_since_the_copy(self):
+        self.save()
+        self.assertIsNone(self.track(2000))
+        self.assertFalse(os.path.exists(oc.CHANGES))
+
+    def test_a_change_is_noted_once_with_its_area(self):
+        self.save()
+        self.write("etc/openmediavault/config.xml", "<config>x")
+        ch = self.track(2000)
+        self.assertEqual(ch["since"], 2000)
+        self.assertEqual(ch["areas"], ["/etc"])
+        self.assertEqual(self.track(9000)["since"], 2000)   # same change
+
+    def test_a_new_change_restarts_the_count(self):
+        self.save()
+        self.write("etc/openmediavault/config.xml", "<config>x")
+        self.track(2000)
+        self.write("opt/app/compose.yml", "services: {web: {}}")
+        ch = self.track(5000)
+        self.assertEqual(ch["since"], 5000)
+        self.assertEqual(ch["areas"], ["/etc", "/opt"])
+
+    def test_undoing_a_change_clears_it(self):
+        self.save()
+        self.write("etc/openmediavault/config.xml", "<config>x")
+        self.track(2000)
+        self.write("etc/openmediavault/config.xml", "<config/>")
+        self.assertIsNone(self.track(3000))
+        self.assertFalse(os.path.exists(oc.CHANGES))
+
+    # -- the decision ------------------------------------------------------
+
+    def test_plan(self):
+        copy, D = {"root": "copy"}, 86400
+        saved = {"digest": "a"}
+        ch = {"since": 0}
+        for trigger in ("timer", "apt"):
+            self.assertEqual(oc.plan(self.s, trigger, copy, saved, None, D),
+                             "unchanged")
+            self.assertEqual(oc.plan(self.s, trigger, copy, saved, ch, D),
+                             "waiting")
+            self.assertEqual(oc.plan(self.s, trigger, copy, saved, ch, 2 * D),
+                             "copy")
+        # Clone now, Every time, no saved fingerprint, an empty standby.
+        self.assertEqual(oc.plan(self.s, "manual", copy, saved, ch, D), "copy")
+        self.assertEqual(oc.plan(dict(self.s, scheduled_copy="always"),
+                                 "timer", copy, saved, None, D), "copy")
+        self.assertEqual(oc.plan(self.s, "timer", copy, None, ch, D), "copy")
+        self.assertEqual(oc.plan(self.s, "apt", {"root": "empty"}, saved, ch,
+                                 D), "copy")
+
+    def test_forget_clears_both_files(self):
+        self.save()
+        self.write("etc/openmediavault/config.xml", "<config>x")
+        self.track(2000)
+        oc.forget_fingerprint()
+        self.assertIsNone(oc.read_fingerprint())
+        self.assertFalse(os.path.exists(oc.CHANGES))
+
+    def test_settings(self):
         base = {"STANDBY_ROOT_SERIAL": "X"}
-        self.assertEqual(oc.settings(base)["scheduled_copy"], "always")
-        self.assertEqual(oc.settings(dict(base, SCHEDULED_COPY="changed"))
-                         ["scheduled_copy"], "changed")
-        with self.assertRaises(oc.Stop):
-            oc.settings(dict(base, SCHEDULED_COPY="sometimes"))
+        st = oc.settings(base)
+        self.assertEqual((st["scheduled_copy"], st["settle_days"]),
+                         ("always", 2.0))
+        st = oc.settings(dict(base, SCHEDULED_COPY="settled",
+                              SETTLE_DAYS="3"))
+        self.assertEqual((st["scheduled_copy"], st["settle_days"]),
+                         ("settled", 3.0))
+        for bad in ({"SCHEDULED_COPY": "changed"}, {"SETTLE_DAYS": "x"},
+                    {"SETTLE_DAYS": "-1"}):
+            with self.assertRaises(oc.Stop):
+                oc.settings(dict(base, **bad))
 
 
 class TestReverse(unittest.TestCase):

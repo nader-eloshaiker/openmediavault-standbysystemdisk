@@ -39,6 +39,19 @@ data:
         name: lastclone
         label: _("Last good copy")
         readonly: true
+      - type: hidden
+        name: haspending
+      - type: textarea
+        name: pendingtext
+        label: _("Waiting to settle")
+        readonly: true
+        rows: 2
+        modifiers:
+          - type: visible
+            constraint:
+              operator: truthy
+              arg0:
+                prop: haspending
       - type: textInput
         name: lastrun
         label: _("Last run")

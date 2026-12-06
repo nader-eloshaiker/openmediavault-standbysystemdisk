@@ -104,9 +104,19 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			throw new \OMV\Exception(gettext(
 				"The standby disk and the standby boot stick must be two different devices."));
 		}
-		if ($params['aptclone'] && $params['holddays'] >= $params['staledays']) {
-			throw new \OMV\Exception(gettext(
-				"Warn about an old copy only after the copy from before an update is no longer kept: choose a longer warning time or a shorter keep time."));
+		if ($params['copywhen'] === "always") {
+			if ($params['aptclone'] && $params['holddays'] >= $params['staledays']) {
+				throw new \OMV\Exception(gettext(
+					"Warn about an old copy only after the copy from before an update is no longer kept: choose a longer warning time or a shorter keep time."));
+			}
+		} else {
+			// A settled change is copied at the first scheduled run after
+			// it has settled: up to a day (or a week) later.
+			$period = ["daily" => 1, "weekly" => 7][$params['schedule']] ?? 0;
+			if ($period && $params['staledays'] <= $params['settledays'] + $period) {
+				throw new \OMV\Exception(gettext(
+					"Warn about an old copy only after a settled change can have been copied: choose a longer warning time or a shorter settle time."));
+			}
 		}
 		$rows = NULL;
 		foreach ([
@@ -224,6 +234,8 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 				$st['engine'] ?? "os-clone"),
 			"problem" => in_array($st['state'] ?? "", ["failed", "stale", "missing"]),
 			"lastclone" => $this->lastCloneText($st),
+			"haspending" => !empty($st['pending']),
+			"pendingtext" => $this->pendingText($st),
 			"lastrun" => $this->lastRunText($last),
 			"lastmessage" => $message,
 			"bootedfrom" => !empty($st['booted_from_standby']) ?
@@ -595,12 +607,12 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		];
 		$text = $scheduled[$st['schedule'] ?? ""] ??
 			gettext("Only when started by hand");
-		if (isset($scheduled[$st['schedule'] ?? ""]) &&
-				($st['copywhen'] ?? "changed") === "changed") {
-			$text .= gettext(", if the system has changed");
-		}
 		if (!empty($st['aptclone'])) {
 			$text .= gettext(", and before every update");
+		}
+		if (($st['copywhen'] ?? "settled") === "settled") {
+			$text .= sprintf(gettext("; a change is copied once the system has stayed the same for %d days"),
+				$st['settledays'] ?? 2);
 		}
 		if (!empty($st['booted_from_standby'])) {
 			$text .= " " . gettext("(paused: running from the standby disk)");
@@ -640,6 +652,30 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 	 * When the last good copy was made, and when a scheduled run last
 	 * found that nothing had changed since.
 	 */
+	/**
+	 * Changes since the last copy that wait to settle.
+	 */
+	private function pendingText(array $st)
+	{
+		$p = $st['pending'] ?? NULL;
+		if (empty($p)) {
+			return "";
+		}
+		$names = [
+			"settings" => gettext("the standby or the folders left out"),
+			"/var/lib/dpkg/status" => gettext("packages"),
+			"/var/spool/cron" => gettext("scheduled jobs"),
+			"/boot/efi" => gettext("the EFI partition"),
+		];
+		$areas = array_map(function($a) use ($names) {
+			return $names[$a] ?? $a;
+		}, $p['areas'] ?? []);
+		return sprintf(gettext("Changed %s (%s). Copied once nothing more changes until %s; Clone now copies at once."),
+			$this->whenText($p['since'] ?? NULL),
+			implode(", ", $areas) ?: "-",
+			$this->whenText($p['settle_at'] ?? NULL, TRUE));
+	}
+
 	private function lastCloneText(array $st)
 	{
 		$text = $this->whenText($st['last_clone'] ?? NULL);

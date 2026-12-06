@@ -10,4 +10,5 @@ StateDirectory=openmediavault-standbysystemdisk
 # Mail goes through the setgid postdrop of sendmail, so no
 # NoNewPrivileges or system call filter here.
 PrivateTmp=yes
-ProtectHome=yes
+# Read-only, not hidden: the engine's --note-changes reads /root and /home.
+ProtectHome=read-only

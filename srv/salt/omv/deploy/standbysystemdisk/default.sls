@@ -37,6 +37,8 @@
 {% endif %}
 {% set excludes = config.excludes.split('\n') | map('trim') | reject('equalto', '') | list %}
 
+{% set copywhen = 'always' if config.get('copywhen') == 'always' else 'settled' %}
+
 configure_standbysystemdisk_helper:
   file.managed:
     - name: "/etc/openmediavault-standbysystemdisk/config.json"
@@ -50,7 +52,8 @@ configure_standbysystemdisk_helper:
           'bootserial': config.standbybootserial,
           'holddays': config.holddays | int,
           'schedule': config.schedule,
-          'copywhen': config.get('copywhen', 'changed'),
+          'copywhen': copywhen,
+          'settledays': config.get('settledays', 2) | int,
           'hour': config.hour | int,
           'aptclone': config.aptclone | to_bool,
           'staledays': config.staledays | int,
@@ -73,8 +76,11 @@ configure_os_clone:
         STANDBY_BOOT_SERIAL="{{ config.standbybootserial }}"
         EXCLUDES_FILE="/etc/os-clone/excludes"
         NVRAM_LABEL="OMV standby"
-        # Scheduled copies only when the system has changed, or every time.
-        SCHEDULED_COPY="{{ config.get('copywhen', 'changed') }}"
+        # Copy changes once the system has stayed the same for SETTLE_DAYS
+        # ("settled"), or at every scheduled run and before every update
+        # ("always", with the hold after an update).
+        SCHEDULED_COPY="{{ copywhen }}"
+        SETTLE_DAYS="{{ config.get('settledays', 2) | int }}"
         HOLD_AFTER_UPDATE_DAYS="{{ config.holddays | int if config.aptclone | to_bool else 0 }}"
         # The plugin's watcher sends the mails.
         MAIL_ON_FAILURE="no"

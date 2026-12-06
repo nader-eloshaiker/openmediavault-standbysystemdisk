@@ -28,8 +28,14 @@
 		},
 		"copywhen": {
 			"type": "string",
-			"enum": ["changed", "always"],
-			"default": "changed"
+			"enum": ["settled", "always"],
+			"default": "settled"
+		},
+		"settledays": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 14,
+			"default": 2
 		},
 		"hour": {
 			"type": "integer",
@@ -51,7 +57,7 @@
 			"type": "integer",
 			"minimum": 1,
 			"maximum": 60,
-			"default": 3
+			"default": 7
 		},
 		"excludes": {
 			"type": "string",

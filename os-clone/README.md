@@ -59,11 +59,13 @@ After a copy made before an update, scheduled copies are skipped for
 update*), so the system from before the update survives a while. Clone
 now always runs.
 
-With `SCHEDULED_COPY="changed"` a scheduled run copies only when the
-system has changed since the last good copy: packages, `/etc`, boot
-files, `/usr/local`, `/opt`, `/root`, `/home` and `/srv`, not logs or
-caches. Otherwise it exits 7 and writes nothing. See
-docs/engine-contract.md for exactly what counts.
+With `SCHEDULED_COPY="settled"`, scheduled and pre-update runs copy a
+change only once the system has stayed the same for `SETTLE_DAYS`
+(packages, `/etc`, boot files, `/usr/local`, `/opt`, `/root`, `/home`
+and `/srv`; not logs or caches). Otherwise they exit 7 and write
+nothing; `HOLD_AFTER_UPDATE_DAYS` then does not apply. `--note-changes`
+records when the system last changed. See docs/engine-contract.md for
+exactly what counts.
 
 The copy keeps the main system's initramfs. If it names the main swap
 for resume, a start from the standby with the main disk gone may wait a

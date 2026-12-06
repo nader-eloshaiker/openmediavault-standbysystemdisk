@@ -161,25 +161,38 @@ data:
               arg1: "off"
       - type: select
         name: copywhen
-        label: _("Copy")
-        value: changed
-        hint: _("Only when the system has changed skips the copy when no package, setting, boot file or file in /opt, /home, /root, /srv or /usr/local has changed since the last good copy. Logs and caches do not count. Choose Every time if this disk also holds app data that should reach the standby every night.")
+        label: _("Copy changes")
+        value: settled
+        hint: _("Once settled copies a change (packages, settings, boot files, files in /opt, /home, /root, /srv or /usr/local) only after the system has stayed the same for the time below, at the scheduled time or before an update. A change that breaks something is then not copied before you notice. Logs and caches do not count. Clone now copies at once. Every time copies at every scheduled time and before every update.")
         store:
           data:
-            - ["changed", _("Only when the system has changed")]
+            - ["settled", _("Once they have settled (recommended)")]
             - ["always", _("Every time")]
+      - type: select
+        name: settledays
+        label: _("Settled means unchanged for")
+        value: 2
+        hint: _("Each new change starts the count again. Until then the standby keeps the last settled system, which also stays the system from before an update.")
+        store:
+          data:
+            - [1, _("1 day")]
+            - [2, _("2 days")]
+            - [3, _("3 days")]
+            - [5, _("5 days")]
+            - [7, _("1 week")]
+            - [14, _("2 weeks")]
         modifiers:
           - type: visible
             constraint:
-              operator: ne
+              operator: eq
               arg0:
-                prop: schedule
-              arg1: "off"
+                prop: copywhen
+              arg1: "settled"
       - type: checkbox
         name: aptclone
         label: _("Copy before every update")
         value: true
-        hint: _("Before packages are installed or updated, the system is copied first, so the standby holds the system as it was before the update. If that copy fails, the update does not go ahead; turn this off to update anyway.")
+        hint: _("Before packages are installed or updated, the standby is brought up to date first, so it holds the system as it was before the update. With changes copied once settled, an unsettled change is not copied then, and the standby keeps the last settled system, which is from before the update too. If a copy is made and fails, the update does not go ahead; turn this off to update anyway.")
       - type: select
         name: holddays
         label: _("Keep the copy from before an update for")
@@ -196,13 +209,20 @@ data:
         modifiers:
           - type: visible
             constraint:
-              operator: truthy
+              operator: and
               arg0:
-                prop: aptclone
+                operator: truthy
+                arg0:
+                  prop: aptclone
+              arg1:
+                operator: eq
+                arg0:
+                  prop: copywhen
+                arg1: "always"
       - type: select
         name: staledays
         label: _("Warn when the last good copy is older than")
-        value: 3
+        value: 7
         hint: _("Shown on this page and the dashboard, and mailed when notifications are on (System › Notification › Events).")
         store:
           data:

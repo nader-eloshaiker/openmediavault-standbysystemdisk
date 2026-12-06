@@ -22,20 +22,32 @@ The second case holds for *Keep the copy from before an update* (default
 2 days): scheduled copies are skipped that long after a copy made by the
 apt hook. Then the next scheduled copy replaces it.
 
-Scheduled copies run only when the system has changed (*Copy: Only when
-the system has changed*, the default). A copy that changes nothing still
-mounts the standby, rewrites its stamp and reinstalls GRUB, and every
-write is a chance to replace a good standby with a system that broke
-during the day. So os-clone compares a fingerprint of what makes up the
-system (packages, `/etc` with the OMV settings, boot files, `/opt`,
-`/home`, `/root`, `/srv`, `/usr/local`) with the one saved at the last
-good copy, and skips when they match. Logs, caches and history do not
-count. The fingerprint is deleted before the standby is written and when
-a check fails, so a half-written or damaged standby is always copied
-again. A skipped run confirms the standby is current, so the out-of-date
-warning counts from it. *Every time* is for a system disk that also
-holds app data (for example Docker volumes) that should reach the
-standby every night; those files do not count as a change.
+A copy made by the clock trusts that the system is good at that moment,
+and the likely trouble is a change that breaks something during the
+day: it would reach the standby that night, and few people pause copies
+before a change they think is safe. So by default (*Copy changes: Once
+they have settled*) a change is copied only after the system has stayed
+the same for a few days (*Settled means unchanged for*, default 2). Any
+new change restarts the count, so a bad change cannot ride along with an
+earlier good one. The same rule holds before an update: if the system
+has not settled, the update goes ahead without a copy, and the standby
+keeps the last settled system, which is from before the update too.
+This replaces the hold after an update, which only covered updates.
+
+os-clone fingerprints what makes up the system (packages, `/etc` with
+the OMV settings, boot files, `/opt`, `/home`, `/root`, `/srv`,
+`/usr/local`); logs, caches and history do not count. The watcher notes
+changes hourly, so they settle from when they were made and the Status
+page shows what is waiting. The fingerprint is deleted before the
+standby is written and when a check fails, so a half-written or damaged
+standby is always copied again.
+
+There is no "copy anyway after N days": that would copy whatever the
+system is on that day, the case this guards against. If the system keeps
+changing, the out-of-date warning says so and suggests **Clone now**:
+the admin, not a timer, says the system works. *Every time* keeps the
+old behaviour, for a system disk that also holds app data that should
+reach the standby every night.
 
 ## Pieces
 

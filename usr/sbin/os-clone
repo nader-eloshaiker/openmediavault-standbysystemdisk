@@ -24,6 +24,7 @@ Settings: /etc/os-clone/os-clone.conf. See os-clone/README.md.
   os-clone --dry-run [--trigger ...]    show what a copy would do
   os-clone --apt-hook                   for DPkg::Pre-Invoke
   os-clone --booted-from-standby        exit 0 when running from the standby
+  os-clone --note-changes               note when the system last changed
   os-clone --reverse --to SERIAL [--to-boot SERIAL] [--dry-run]
                                         from the standby: rebuild the main
                                         system on an empty disk (and stick)
@@ -102,18 +103,28 @@ ROOT_EXCLUDES = ("/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*",
                  "/var/lib/os-clone/*") + OWN_FILES
 EXCLUDE_OK = re.compile(r"^/[A-Za-z0-9._@+%=,:/ -]*$")
 
-# "Copy only when the system has changed" (SCHEDULED_COPY="changed"): a
-# fingerprint of what makes up the system, saved after each good copy. A
-# scheduled run that finds the same fingerprint copies nothing. The file
-# is deleted before the standby is written and when a check fails, so a
-# half-written or damaged standby is always copied again.
+# Copy only settled changes (SCHEDULED_COPY="settled"): a fingerprint of
+# what makes up the system is saved after each good copy. A scheduled or
+# pre-update run copies only when the system differs from it AND has
+# stayed the same for SETTLE_DAYS, so a change that breaks something is
+# not copied before anyone notices. The fingerprint is deleted before the
+# standby is written and when a check fails, so a half-written or damaged
+# standby is always copied again.
 FINGERPRINT = "/var/lib/os-clone/fingerprint"
+# When the system last changed, and where (written by every run and by
+# --note-changes, which the plugin's watcher runs hourly).
+CHANGES = "/var/lib/os-clone/changes.json"
 # Files whose contents count.
 FP_CONTENT = ("/etc", "/var/lib/dpkg/status", "/var/spool/cron")
 # Folders where names, sizes and times count (contents are too big to read
 # every night). Each is read on its own file system only.
 FP_META = ("/boot", "/boot/efi", "/usr/local", "/opt", "/root", "/home",
            "/srv")
+# How a changed area is named for people.
+AREA_NAMES = {"settings": "the standby or the folders left out",
+              "/var/lib/dpkg/status": "packages",
+              "/var/spool/cron": "scheduled jobs",
+              "/boot/efi": "the EFI partition"}
 # Never counted: shell and editor history, caches.
 FP_SKIP = re.compile(r"/\.[^/]*_?history$|/\.lesshst$|/\.viminfo$|"
                      r"/\.wget-hsts$|/\.cache$")
@@ -189,8 +200,14 @@ def settings(conf):
         "scheduled_copy": conf.get("SCHEDULED_COPY",
                                    "always").strip().lower(),
     }
-    if s["scheduled_copy"] not in ("always", "changed"):
-        raise Stop(E_USAGE, "SCHEDULED_COPY must be always or changed")
+    if s["scheduled_copy"] not in ("always", "settled"):
+        raise Stop(E_USAGE, "SCHEDULED_COPY must be always or settled")
+    try:
+        s["settle_days"] = float(conf.get("SETTLE_DAYS", "2"))
+    except ValueError:
+        raise Stop(E_USAGE, "SETTLE_DAYS must be a number")
+    if s["settle_days"] < 0:
+        raise Stop(E_USAGE, "SETTLE_DAYS must not be negative")
     try:
         s["hold_days"] = float(conf.get("HOLD_AFTER_UPDATE_DAYS", "2"))
     except ValueError:
@@ -270,43 +287,115 @@ def _fp_tree(top, content, skip, h):
 
 
 def fingerprint(s, excludes, root=""):
-    """A digest of what makes up the system: packages, settings, boot
-    files and the folders in FP_META, plus the standby's settings, so a
-    new standby or new folders to leave out always mean a copy. Logs,
-    caches and other files that change all the time are not read."""
+    """(digest, {area: digest}) of what makes up the system: packages,
+    settings, boot files and the folders in FP_META, plus the standby's
+    settings, so a new standby or new folders to leave out always count
+    as a change. Logs, caches and other files that change all the time
+    are not read."""
+    areas = {}
     h = hashlib.sha256()
     h.update(("standby %s %s\nexcludes %s\n" % (
         s["root_serial"], s["boot_serial"],
         " ".join(sorted(excludes)))).encode("utf-8", "surrogateescape"))
+    areas["settings"] = h.hexdigest()
     skip = [root + e for e in excludes]
-    for top in FP_CONTENT:
-        _fp_tree(root + top, True, skip, h)
-    for top in FP_META:
-        _fp_tree(root + top, False, skip, h)
-    return h.hexdigest()
+    for top in FP_CONTENT + FP_META:
+        h = hashlib.sha256()
+        _fp_tree(root + top, top in FP_CONTENT, skip, h)
+        areas[top] = h.hexdigest()
+    total = hashlib.sha256()
+    for k in sorted(areas):
+        total.update(("%s %s\n" % (k, areas[k])).encode())
+    return total.hexdigest(), areas
+
+
+def area_text(names):
+    return ", ".join(AREA_NAMES.get(n, n) for n in names) or "nothing"
+
+
+def read_json_file(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_json_file(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
 
 
 def read_fingerprint():
-    try:
-        with open(FINGERPRINT) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
+    """{"digest", "areas", "copied"} saved at the last good copy, or None."""
+    d = read_json_file(FINGERPRINT)
+    return d if d and d.get("digest") else None
 
 
 def forget_fingerprint():
+    for path in (FINGERPRINT, CHANGES):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
+def track_changes(saved, digest, areas, now, write=True):
+    """Note when the system last changed since the last good copy.
+    Returns {"fingerprint", "since", "areas"}, or None when it is the
+    same as the copy."""
+    if saved and saved["digest"] == digest:
+        if write and os.path.exists(CHANGES):
+            os.remove(CHANGES)
+        return None
+    old = read_json_file(CHANGES)
+    if old and old.get("fingerprint") == digest and old.get("since"):
+        return old
+    changed = sorted(k for k in areas
+                     if not saved or saved.get("areas", {}).get(k) != areas[k])
+    new = {"fingerprint": digest, "since": now, "areas": changed}
+    if write:
+        write_json_file(CHANGES, new)
+    return new
+
+
+def plan(s, trigger, states, saved, changes, now):
+    """"copy", "unchanged" (the standby holds the system as it is) or
+    "waiting" (changes have not settled yet)."""
+    if trigger == "manual" or s["scheduled_copy"] == "always":
+        return "copy"
+    if not saved or any(v != "copy" for v in states.values()):
+        return "copy"
+    if changes is None:
+        return "unchanged"
+    if now - int(changes["since"]) >= s["settle_days"] * 86400:
+        return "copy"
+    return "waiting"
+
+
+def note_changes(s):
+    """--note-changes: update CHANGES without touching any disk."""
+    lockf = open(LOCK, "a")
     try:
-        os.remove(FINGERPRINT)
-    except FileNotFoundError:
-        pass
-
-
-def unchanged(s, trigger, states, saved, now_fp):
-    """True when a scheduled run need not copy: copies only when changed,
-    an earlier copy on the standby, and the same fingerprint."""
-    return (trigger == "timer" and s["scheduled_copy"] == "changed"
-            and bool(saved) and saved == now_fp
-            and all(v == "copy" for v in states.values()))
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return E_BUSY
+    try:
+        digest, areas = fingerprint(s, read_excludes(s["excludes"]))
+        ch = track_changes(read_fingerprint(), digest, areas,
+                           int(time.time()))
+        say("no changes since the last copy" if ch is None else
+            "changed since %s: %s" % (
+                time.strftime("%Y-%m-%d %H:%M",
+                              time.localtime(int(ch["since"]))),
+                area_text(ch["areas"])))
+        return E_OK
+    finally:
+        lockf.close()
 
 
 # --- Disks ----------------------------------------------------------------
@@ -1175,7 +1264,8 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
     split = main["kind"] == "split"
 
     now = int(time.time())
-    if trigger == "timer" and s["hold_days"] > 0:
+    if trigger == "timer" and s["scheduled_copy"] == "always" \
+            and s["hold_days"] > 0:
         last_apt = st.get("last_apt_clone") or 0
         if last_apt and last_apt == st.get("last_clone") \
                 and now - last_apt < s["hold_days"] * 86400:
@@ -1199,13 +1289,30 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
         if v not in ("empty", "copy"):
             raise Stop(E_TARGET, v)
     excludes = read_excludes(s["excludes"])
-    fp = fingerprint(s, excludes)
-    if unchanged(s, trigger, states, read_fingerprint(), fp):
+    fp, areas = fingerprint(s, excludes)
+    saved = read_fingerprint()
+    changes = track_changes(saved, fp, areas, now, write=not dry_run)
+    decision = plan(s, trigger, states, saved, changes, now)
+    copied_at = time.strftime("%Y-%m-%d %H:%M", time.localtime(
+        st.get("last_clone") or (saved or {}).get("copied") or now))
+    if decision == "unchanged":
         st["last_unchanged"] = now
         raise Stop(E_SKIP, "nothing that makes up the system has changed "
-                   "since the copy of %s, so nothing was copied" %
-                   time.strftime("%Y-%m-%d %H:%M", time.localtime(
-                       st.get("last_clone") or now)))
+                   "since the copy of %s, so nothing was copied" % copied_at)
+    if decision == "waiting":
+        since = int(changes["since"])
+        raise Stop(E_SKIP, "the system changed (%s) on %s; changes are "
+                   "copied once the system has stayed the same for %g days, "
+                   "from %s. The standby keeps the copy of %s%s" % (
+                       area_text(changes["areas"]),
+                       time.strftime("%Y-%m-%d %H:%M",
+                                     time.localtime(since)),
+                       s["settle_days"],
+                       time.strftime("%Y-%m-%d %H:%M", time.localtime(
+                           since + int(s["settle_days"] * 86400))),
+                       copied_at,
+                       ", from before this update" if trigger == "apt"
+                       else ""))
     mps = ("/", "/boot/efi") + (("/boot",) if split else ())
     used = {mp: used_bytes(mp) for mp in mps}
     check_sizes(main, nodes, boot_disk, root_disk, states, used)
@@ -1285,7 +1392,12 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
                 % (created, s["label"]))
     st["bytes"] = copied
     st["last_clone"] = int(time.time())
-    write_file(FINGERPRINT, fp + "\n", 0o600)
+    write_json_file(FINGERPRINT, {"digest": fp, "areas": areas,
+                                  "copied": st["last_clone"]})
+    try:
+        os.remove(CHANGES)
+    except FileNotFoundError:
+        pass
     if trigger == "apt":
         st["last_apt_clone"] = st["last_clone"]
         if apt_id:
@@ -1524,6 +1636,9 @@ def main(argv):
     g.add_argument("--check", action="store_true")
     g.add_argument("--apt-hook", action="store_true")
     g.add_argument("--booted-from-standby", action="store_true")
+    g.add_argument("--note-changes", action="store_true",
+                   help="note when the system last changed since the last "
+                   "copy; writes no disk")
     g.add_argument("--reverse", action="store_true",
                    help="running from the standby: rebuild the main system "
                    "on the empty disk --to (and stick --to-boot)")
@@ -1539,9 +1654,9 @@ def main(argv):
                     "new main /boot and ESP")
     a = ap.parse_args(argv)
     if not (a.trigger or a.check or a.apt_hook or a.booted_from_standby
-            or a.dry_run or a.reverse):
+            or a.dry_run or a.reverse or a.note_changes):
         ap.error("give --trigger, --check, --dry-run, --apt-hook, "
-                 "--booted-from-standby or --reverse")
+                 "--booted-from-standby, --note-changes or --reverse")
     if a.reverse and not a.to:
         ap.error("--reverse needs --to SERIAL: the empty disk to rebuild "
                  "the main system on")
@@ -1561,6 +1676,12 @@ def main(argv):
         except Stop as e:
             say(e.message)
             return E_USAGE
+    if a.note_changes:
+        try:
+            return note_changes(settings(read_conf()))
+        except Stop as e:
+            say(e.message)
+            return e.code
     if a.dry_run and not (a.trigger or a.reverse):
         a.trigger = "manual"
 
