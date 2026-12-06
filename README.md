@@ -57,6 +57,12 @@ manual restore; this copy is ready to start.
   serial number and size are shown), type its serial number to confirm,
   pick when copies are made, Save and Apply. With the USB stick layout,
   choose and confirm the standby stick the same way.
+- **Copy**: *Only when the system has changed* (the default) skips the
+  scheduled copy when no package, setting, boot file or file in `/opt`,
+  `/home`, `/root`, `/srv` or `/usr/local` has changed since the last
+  good copy; logs and caches do not count. Choose *Every time* if the
+  system disk also holds app data (Docker volumes, for example) that
+  should reach the standby every night.
 - **Status**: how old the copy is, how the last run went, which disk the
   NAS is running from. **Clone now** makes a copy straight away; **Check**
   checks the copy without changing it.
@@ -124,7 +130,7 @@ on. Then:
 
 ## Pausing copies
 
-**Pause / resume copies** on the Status page stops the nightly copy and
+**Pause / resume copies** on the Status page stops the scheduled copy and
 the copy before updates; click it again to turn them back on. Use it
 while you work on the system and want the standby to keep what it has.
 "Standby copy" on the Status page says whether copies are paused.

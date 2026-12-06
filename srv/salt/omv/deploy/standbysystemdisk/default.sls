@@ -50,6 +50,7 @@ configure_standbysystemdisk_helper:
           'bootserial': config.standbybootserial,
           'holddays': config.holddays | int,
           'schedule': config.schedule,
+          'copywhen': config.get('copywhen', 'changed'),
           'hour': config.hour | int,
           'aptclone': config.aptclone | to_bool,
           'staledays': config.staledays | int,
@@ -72,6 +73,8 @@ configure_os_clone:
         STANDBY_BOOT_SERIAL="{{ config.standbybootserial }}"
         EXCLUDES_FILE="/etc/os-clone/excludes"
         NVRAM_LABEL="OMV standby"
+        # Scheduled copies only when the system has changed, or every time.
+        SCHEDULED_COPY="{{ config.get('copywhen', 'changed') }}"
         HOLD_AFTER_UPDATE_DAYS="{{ config.holddays | int if config.aptclone | to_bool else 0 }}"
         # The plugin's watcher sends the mails.
         MAIL_ON_FAILURE="no"

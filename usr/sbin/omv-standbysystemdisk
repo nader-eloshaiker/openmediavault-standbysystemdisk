@@ -158,6 +158,8 @@ def load_config():
         "bootserial": str(config.get("bootserial", "") or ""),
         "holddays": int(config.get("holddays", 0) or 0),
         "schedule": str(config.get("schedule", "off") or "off"),
+        "copywhen": "always" if config.get("copywhen") == "always"
+        else "changed",
         "hour": int(config.get("hour", 3) or 0),
         "aptclone": bool(config.get("aptclone", False)),
         "staledays": int(config.get("staledays", 3) or 3),
@@ -555,7 +557,14 @@ def status(devices=None, config=None, now=None, cmdline=None):
     on_standby = running_from_standby(info, config, cmdline)
     if on_standby and not last_clone:
         last_clone = stamp_time()
-    age = now - int(last_clone) if last_clone else None
+    # A scheduled run that found nothing changed since the last copy
+    # confirms the standby is current: the copy's age counts from then.
+    last_unchanged = last.get("last_unchanged") if last else None
+    if not (last_clone and last_unchanged
+            and int(last_unchanged) > int(last_clone)):
+        last_unchanged = None
+    current = last_unchanged or last_clone
+    age = now - int(current) if current else None
     stale = config["enable"] and (
         age is None or age > config["staledays"] * 86400)
     running = lock_held()
@@ -597,6 +606,7 @@ def status(devices=None, config=None, now=None, cmdline=None):
         "enabled": config["enable"],
         "serial": config["serial"],
         "schedule": config["schedule"],
+        "copywhen": config.get("copywhen", "changed"),
         "hour": config["hour"],
         "aptclone": config["aptclone"],
         "staledays": config["staledays"],
@@ -626,6 +636,7 @@ def status(devices=None, config=None, now=None, cmdline=None):
         "running": running,
         "last_run": last,
         "last_clone": last_clone,
+        "last_unchanged": last_unchanged,
         "age": age,
         "stale": stale,
         "next_run": next_scheduled_run() if config["enable"] and
@@ -844,7 +855,7 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
     if config["enable"] and st["stale"] and \
             now - int(state.get("stale_mailed") or 0) >= 86400:
         subject = "%s: the standby system disk is out of date" % host
-        body = ("The last good copy of the system disk was made %s; the "
+        body = ("The standby was last known to be up to date %s; the "
                 "limit is %d days.\nOpen System > Standby system disk to "
                 "see why, or click Clone now." % (
                     describe_age(st["age"]), config["staledays"]))

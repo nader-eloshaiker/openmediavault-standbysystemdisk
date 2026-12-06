@@ -22,6 +22,21 @@ The second case holds for *Keep the copy from before an update* (default
 2 days): scheduled copies are skipped that long after a copy made by the
 apt hook. Then the next scheduled copy replaces it.
 
+Scheduled copies run only when the system has changed (*Copy: Only when
+the system has changed*, the default). A copy that changes nothing still
+mounts the standby, rewrites its stamp and reinstalls GRUB, and every
+write is a chance to replace a good standby with a system that broke
+during the day. So os-clone compares a fingerprint of what makes up the
+system (packages, `/etc` with the OMV settings, boot files, `/opt`,
+`/home`, `/root`, `/srv`, `/usr/local`) with the one saved at the last
+good copy, and skips when they match. Logs, caches and history do not
+count. The fingerprint is deleted before the standby is written and when
+a check fails, so a half-written or damaged standby is always copied
+again. A skipped run confirms the standby is current, so the out-of-date
+warning counts from it. *Every time* is for a system disk that also
+holds app data (for example Docker volumes) that should reach the
+standby every night; those files do not count as a change.
+
 ## Pieces
 
 ```

@@ -349,6 +349,32 @@ class TestStatus(Temp):
         os.remove(ssd.ENGINE_STATUS)
         self.assertEqual(self.status()["state"], "stale")
 
+    def test_nothing_changed_keeps_the_standby_current(self):
+        self.fake_engine()
+        self.put_status(result="skipped", exit=7,
+                        last_clone=self.NOW - 10 * 86400,
+                        last_unchanged=self.NOW - 3600)
+        st = self.status()
+        self.assertEqual(st["state"], "ok")
+        self.assertFalse(st["stale"])
+        self.assertEqual(st["last_unchanged"], self.NOW - 3600)
+        self.assertEqual(st["last_clone"], self.NOW - 10 * 86400)
+        # A check older than the copy says nothing new.
+        self.put_status(result="ok", last_clone=self.NOW - 4 * 86400,
+                        last_unchanged=self.NOW - 5 * 86400)
+        st = self.status()
+        self.assertIsNone(st["last_unchanged"])
+        self.assertEqual(st["state"], "stale")
+
+    def test_copywhen_setting(self):
+        with open(ssd.CONFIG, "w") as f:
+            json.dump({"enable": True}, f)
+        self.assertEqual(ssd.load_config()["copywhen"], "changed")
+        with open(ssd.CONFIG, "w") as f:
+            json.dump({"copywhen": "always"}, f)
+        self.assertEqual(ssd.load_config()["copywhen"], "always")
+        self.assertEqual(self.status(copywhen="always")["copywhen"], "always")
+
     def test_failed(self):
         self.fake_engine()
         self.put_status(result="failed", exit=1, last_clone=self.NOW - 60)
@@ -1000,6 +1026,7 @@ class TestPackaging(unittest.TestCase):
         read_keys = set(re.findall(r'conf\.get\("([A-Z_]+)"', engine))
         for key in ("STANDBY_ROOT_SERIAL", "STANDBY_BOOT_SERIAL",
                     "HOLD_AFTER_UPDATE_DAYS", "MAIL_ON_FAILURE",
+                    "SCHEDULED_COPY",
                     "NVRAM_LABEL", "EXCLUDES_FILE"):
             self.assertIn(key, written)
             self.assertIn(key, read_keys)

@@ -223,7 +223,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 				"The clone tool %s is not installed yet, so no copy can be made. The settings can be saved already."),
 				$st['engine'] ?? "os-clone"),
 			"problem" => in_array($st['state'] ?? "", ["failed", "stale", "missing"]),
-			"lastclone" => $this->whenText($st['last_clone'] ?? NULL),
+			"lastclone" => $this->lastCloneText($st),
 			"lastrun" => $this->lastRunText($last),
 			"lastmessage" => $message,
 			"bootedfrom" => !empty($st['booted_from_standby']) ?
@@ -589,10 +589,16 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		if ("" !== $zone) {
 			$hour .= sprintf(" (%s)", $zone);
 		}
-		$text = [
+		$scheduled = [
 			"daily" => sprintf(gettext("Every day at %s"), $hour),
 			"weekly" => sprintf(gettext("Every Sunday at %s"), $hour),
-		][$st['schedule'] ?? ""] ?? gettext("Only when started by hand");
+		];
+		$text = $scheduled[$st['schedule'] ?? ""] ??
+			gettext("Only when started by hand");
+		if (isset($scheduled[$st['schedule'] ?? ""]) &&
+				($st['copywhen'] ?? "changed") === "changed") {
+			$text .= gettext(", if the system has changed");
+		}
 		if (!empty($st['aptclone'])) {
 			$text .= gettext(", and before every update");
 		}
@@ -626,6 +632,20 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 				$mode, $trigger, $result);
 		if (!empty($last['bytes'])) {
 			$text .= sprintf(gettext(", %s copied"), binary_format($last['bytes']));
+		}
+		return $text;
+	}
+
+	/**
+	 * When the last good copy was made, and when a scheduled run last
+	 * found that nothing had changed since.
+	 */
+	private function lastCloneText(array $st)
+	{
+		$text = $this->whenText($st['last_clone'] ?? NULL);
+		if (!empty($st['last_unchanged'])) {
+			$text .= sprintf(gettext("; nothing has changed since (checked %s)"),
+				$this->whenText($st['last_unchanged']));
 		}
 		return $text;
 	}

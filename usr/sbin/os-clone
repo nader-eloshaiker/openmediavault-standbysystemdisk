@@ -33,11 +33,13 @@ Exit statuses and the status file follow docs/engine-contract.md.
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -99,6 +101,22 @@ ROOT_EXCLUDES = ("/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*",
                  "/mnt/*", "/media/*", "/lost+found", "/swapfile",
                  "/var/lib/os-clone/*") + OWN_FILES
 EXCLUDE_OK = re.compile(r"^/[A-Za-z0-9._@+%=,:/ -]*$")
+
+# "Copy only when the system has changed" (SCHEDULED_COPY="changed"): a
+# fingerprint of what makes up the system, saved after each good copy. A
+# scheduled run that finds the same fingerprint copies nothing. The file
+# is deleted before the standby is written and when a check fails, so a
+# half-written or damaged standby is always copied again.
+FINGERPRINT = "/var/lib/os-clone/fingerprint"
+# Files whose contents count.
+FP_CONTENT = ("/etc", "/var/lib/dpkg/status", "/var/spool/cron")
+# Folders where names, sizes and times count (contents are too big to read
+# every night). Each is read on its own file system only.
+FP_META = ("/boot", "/boot/efi", "/usr/local", "/opt", "/root", "/home",
+           "/srv")
+# Never counted: shell and editor history, caches.
+FP_SKIP = re.compile(r"/\.[^/]*_?history$|/\.lesshst$|/\.viminfo$|"
+                     r"/\.wget-hsts$|/\.cache$")
 
 # Never write to a disk holding any of these.
 FOREIGN_FS = {"zfs_member", "linux_raid_member", "LVM2_member",
@@ -168,7 +186,11 @@ def settings(conf):
         "nvram": conf.get("NVRAM", "yes").strip().lower() == "yes",
         "excludes": conf.get("EXCLUDES_FILE", "/etc/os-clone/excludes"),
         "mail": conf.get("MAIL_ON_FAILURE", "yes").strip().lower() == "yes",
+        "scheduled_copy": conf.get("SCHEDULED_COPY",
+                                   "always").strip().lower(),
     }
+    if s["scheduled_copy"] not in ("always", "changed"):
+        raise Stop(E_USAGE, "SCHEDULED_COPY must be always or changed")
     try:
         s["hold_days"] = float(conf.get("HOLD_AFTER_UPDATE_DAYS", "2"))
     except ValueError:
@@ -200,6 +222,91 @@ def read_excludes(path):
                        % (path, n, line))
         out.append(line.rstrip("/"))
     return out
+
+
+# --- Has the system changed? ---------------------------------------------
+
+def _fp_tree(top, content, skip, h):
+    """Feed top (a file or a folder, on its own file system) into h."""
+    try:
+        dev = os.lstat(top).st_dev
+    except OSError:
+        h.update(("missing %s\n" % top).encode())
+        return
+    stack = [top]
+    while stack:
+        path = stack.pop()
+        if FP_SKIP.search(path) or any(path == e or path.startswith(e + "/")
+                                       for e in skip):
+            continue
+        try:
+            st = os.lstat(path)
+        except OSError:
+            continue                    # gone while reading
+        if st.st_dev != dev:
+            continue                    # another file system
+        rec = "%s %o %d %d" % (path, st.st_mode, st.st_uid, st.st_gid)
+        if stat.S_ISDIR(st.st_mode):
+            try:
+                names = sorted(os.listdir(path), reverse=True)
+            except OSError:
+                names = []
+            stack += [os.path.join(path, n) for n in names]
+        elif stat.S_ISLNK(st.st_mode):
+            rec += " -> " + os.readlink(path)
+        elif stat.S_ISREG(st.st_mode):
+            if content:
+                f = hashlib.sha256()
+                try:
+                    with open(path, "rb") as fh:
+                        for block in iter(lambda: fh.read(1 << 20), b""):
+                            f.update(block)
+                    rec += " " + f.hexdigest()
+                except OSError:
+                    rec += " unreadable"
+            else:
+                rec += " %d %d" % (st.st_size, st.st_mtime_ns)
+        h.update((rec + "\n").encode("utf-8", "surrogateescape"))
+
+
+def fingerprint(s, excludes, root=""):
+    """A digest of what makes up the system: packages, settings, boot
+    files and the folders in FP_META, plus the standby's settings, so a
+    new standby or new folders to leave out always mean a copy. Logs,
+    caches and other files that change all the time are not read."""
+    h = hashlib.sha256()
+    h.update(("standby %s %s\nexcludes %s\n" % (
+        s["root_serial"], s["boot_serial"],
+        " ".join(sorted(excludes)))).encode("utf-8", "surrogateescape"))
+    skip = [root + e for e in excludes]
+    for top in FP_CONTENT:
+        _fp_tree(root + top, True, skip, h)
+    for top in FP_META:
+        _fp_tree(root + top, False, skip, h)
+    return h.hexdigest()
+
+
+def read_fingerprint():
+    try:
+        with open(FINGERPRINT) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def forget_fingerprint():
+    try:
+        os.remove(FINGERPRINT)
+    except FileNotFoundError:
+        pass
+
+
+def unchanged(s, trigger, states, saved, now_fp):
+    """True when a scheduled run need not copy: copies only when changed,
+    an earlier copy on the standby, and the same fingerprint."""
+    return (trigger == "timer" and s["scheduled_copy"] == "changed"
+            and bool(saved) and saved == now_fp
+            and all(v == "copy" for v in states.values()))
 
 
 # --- Disks ----------------------------------------------------------------
@@ -1091,10 +1198,17 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
     for v in states.values():
         if v not in ("empty", "copy"):
             raise Stop(E_TARGET, v)
+    excludes = read_excludes(s["excludes"])
+    fp = fingerprint(s, excludes)
+    if unchanged(s, trigger, states, read_fingerprint(), fp):
+        st["last_unchanged"] = now
+        raise Stop(E_SKIP, "nothing that makes up the system has changed "
+                   "since the copy of %s, so nothing was copied" %
+                   time.strftime("%Y-%m-%d %H:%M", time.localtime(
+                       st.get("last_clone") or now)))
     mps = ("/", "/boot/efi") + (("/boot",) if split else ())
     used = {mp: used_bytes(mp) for mp in mps}
     check_sizes(main, nodes, boot_disk, root_disk, states, used)
-    excludes = read_excludes(s["excludes"])
 
     if split:
         say("System: / on %s (%s), /boot and ESP on %s (%s)" % (
@@ -1123,6 +1237,7 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
 
     st["standby"] = root_disk["serial"]
     st["standby_boot"] = boot_disk["serial"] if boot_disk else ""
+    forget_fingerprint()        # the standby is about to change
     prepare_disks(main, boot_disk, root_disk, states, STANDBY_LABELS,
                   "standby")
     nodes = probe(lsblk(), [d["name"] for d in (boot_disk, root_disk) if d])
@@ -1170,6 +1285,7 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
                 % (created, s["label"]))
     st["bytes"] = copied
     st["last_clone"] = int(time.time())
+    write_file(FINGERPRINT, fp + "\n", 0o600)
     if trigger == "apt":
         st["last_apt_clone"] = st["last_clone"]
         if apt_id:
@@ -1231,6 +1347,7 @@ def check(s, st):
     for p in problems:
         say("Problem: " + p)
     if problems:
+        forget_fingerprint()    # the next scheduled run copies
         raise Stop(E_CHECK, problems[0])
     return 0, "The standby looks startable (copy from %s)" % stamp.get(
         "cloned_at", "?")
@@ -1456,7 +1573,8 @@ def main(argv):
           "finished": 0, "exit": 0, "result": "", "message": "",
           "bytes": 0, "booted_from": "", "standby": "",
           "standby_boot": "", "last_clone": prev.get("last_clone"),
-          "last_apt_clone": prev.get("last_apt_clone")}
+          "last_apt_clone": prev.get("last_apt_clone"),
+          "last_unchanged": prev.get("last_unchanged")}
     lockf = None
     try:
         s = settings(read_conf())

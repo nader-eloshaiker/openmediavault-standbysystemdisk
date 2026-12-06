@@ -11,6 +11,7 @@
 				"standbybootserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": true },
 				"confirmbootserial": { "type": "string", "required": false },
 				"schedule": { "type": "string", "enum": ["off", "daily", "weekly"], "required": true },
+				"copywhen": { "type": "string", "enum": ["changed", "always"], "required": true },
 				"hour": { "type": "integer", "minimum": 0, "maximum": 23, "required": true },
 				"aptclone": { "type": "boolean", "required": true },
 				"holddays": { "type": "integer", "minimum": 0, "maximum": 30, "required": true },

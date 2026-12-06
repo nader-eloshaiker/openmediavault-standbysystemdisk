@@ -159,6 +159,22 @@ data:
               arg0:
                 prop: schedule
               arg1: "off"
+      - type: select
+        name: copywhen
+        label: _("Copy")
+        value: changed
+        hint: _("Only when the system has changed skips the copy when no package, setting, boot file or file in /opt, /home, /root, /srv or /usr/local has changed since the last good copy. Logs and caches do not count. Choose Every time if this disk also holds app data that should reach the standby every night.")
+        store:
+          data:
+            - ["changed", _("Only when the system has changed")]
+            - ["always", _("Every time")]
+        modifiers:
+          - type: visible
+            constraint:
+              operator: ne
+              arg0:
+                prop: schedule
+              arg1: "off"
       - type: checkbox
         name: aptclone
         label: _("Copy before every update")

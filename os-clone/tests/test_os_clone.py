@@ -496,6 +496,90 @@ class TestPackagingFiles(unittest.TestCase):
             self.assertIn(f, oc.ROOT_EXCLUDES)
 
 
+class TestCopyWhenChanged(unittest.TestCase):
+    """SCHEDULED_COPY="changed": a scheduled run copies only on a change."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        r = self.root = self.tmp.name
+        for d in ("etc/openmediavault", "var/lib/dpkg", "var/log", "boot",
+                  "root/.cache", "opt/app", "home"):
+            os.makedirs(os.path.join(r, d))
+        self.write("etc/openmediavault/config.xml", "<config/>")
+        self.write("var/lib/dpkg/status", "Package: a\n")
+        self.write("boot/vmlinuz-1", "k")
+        self.write("opt/app/compose.yml", "services: {}")
+        self.s = dict(SETTINGS, scheduled_copy="changed")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, rel, text, mtime=None):
+        path = os.path.join(self.root, rel)
+        with open(path, "w") as f:
+            f.write(text)
+        if mtime:
+            os.utime(path, (mtime, mtime))
+
+    def fp(self, s=None, excludes=()):
+        return oc.fingerprint(s or self.s, list(excludes), root=self.root)
+
+    def test_same_system_same_fingerprint(self):
+        self.assertEqual(self.fp(), self.fp())
+
+    def test_settings_packages_and_boot_files_count(self):
+        for rel, text in (("etc/openmediavault/config.xml", "<config>x"),
+                          ("var/lib/dpkg/status", "Package: b\n"),
+                          ("boot/initrd.img-1", "i"),
+                          ("opt/app/compose.yml", "services: {web: {}}")):
+            before = self.fp()
+            self.write(rel, text)
+            self.assertNotEqual(before, self.fp(), rel)
+
+    def test_etc_counts_contents_not_times(self):
+        before = self.fp()
+        self.write("etc/openmediavault/config.xml", "<config/>",
+                   mtime=1700000000)
+        self.assertEqual(before, self.fp())
+
+    def test_logs_history_and_caches_do_not_count(self):
+        before = self.fp()
+        self.write("var/log/syslog", "noise")
+        self.write("root/.bash_history", "ls")
+        self.write("root/.cache/pip", "x")
+        self.assertEqual(before, self.fp())
+
+    def test_left_out_folders_do_not_count_but_the_list_does(self):
+        before = self.fp(excludes=["/opt/app"])
+        self.write("opt/app/compose.yml", "changed")
+        self.assertEqual(before, self.fp(excludes=["/opt/app"]))
+        self.assertNotEqual(before, self.fp(excludes=[]))
+
+    def test_a_new_standby_counts(self):
+        self.assertNotEqual(self.fp(), self.fp(dict(self.s,
+                                                    root_serial="OTHER")))
+
+    def test_only_scheduled_runs_skip(self):
+        copy = {"root": "copy"}
+        self.assertTrue(oc.unchanged(self.s, "timer", copy, "a", "a"))
+        for trigger in ("manual", "apt"):
+            self.assertFalse(oc.unchanged(self.s, trigger, copy, "a", "a"))
+        self.assertFalse(oc.unchanged(self.s, "timer", copy, "a", "b"))
+        self.assertFalse(oc.unchanged(self.s, "timer", copy, "", ""))
+        self.assertFalse(oc.unchanged(self.s, "timer", {"root": "empty"},
+                                      "a", "a"))
+        self.assertFalse(oc.unchanged(dict(self.s, scheduled_copy="always"),
+                                      "timer", copy, "a", "a"))
+
+    def test_setting(self):
+        base = {"STANDBY_ROOT_SERIAL": "X"}
+        self.assertEqual(oc.settings(base)["scheduled_copy"], "always")
+        self.assertEqual(oc.settings(dict(base, SCHEDULED_COPY="changed"))
+                         ["scheduled_copy"], "changed")
+        with self.assertRaises(oc.Stop):
+            oc.settings(dict(base, SCHEDULED_COPY="sometimes"))
+
+
 class TestReverse(unittest.TestCase):
     """--reverse: rebuild the main system from the standby."""
 

@@ -73,6 +73,11 @@ that writes a disk or reboots the VM.
    goes ahead.
 7. **Stale.** Set the limit to 1 day, turn the schedule off, move the
    clock forward: Status says *Out of date*, one mail a day.
+   **Only when changed.** With *Copy: Only when the system has changed*,
+   `systemctl start standbysystemdisk-clone.service` right after a copy
+   ends with *nothing that makes up the system has changed* (exit 7);
+   *Last good copy* adds *nothing has changed since (checked ...)*.
+   Change a setting in OMV and Apply: the next run copies.
    **Hold.** After a copy made by the apt hook, `systemctl start
    standbysystemdisk-clone.service` ends with *kept the copy made before
    the update* (exit 7, not a failure) until the days in *Keep the copy

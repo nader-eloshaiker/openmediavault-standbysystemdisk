@@ -26,6 +26,11 @@
 			"enum": ["off", "daily", "weekly"],
 			"default": "daily"
 		},
+		"copywhen": {
+			"type": "string",
+			"enum": ["changed", "always"],
+			"default": "changed"
+		},
 		"hour": {
 			"type": "integer",
 			"minimum": 0,
