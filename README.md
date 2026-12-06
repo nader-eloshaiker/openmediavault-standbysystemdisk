@@ -4,8 +4,9 @@
 [🐞 Report a problem](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/issues)
 
 An [OpenMediaVault](https://www.openmediavault.org/) 8 plugin that keeps
-a **startable copy of the system disk** on a second disk, refreshed every
-night and before every update.
+a **startable copy of the system disk** on a second disk, kept up to
+date once changes have settled (by default, when the system has stayed
+the same for 2 days).
 
 - **The system disk dies**: the NAS starts from the copy by itself.
   (With the USB stick layout, if the disk dies but its stick still

@@ -2,7 +2,7 @@
 
 openmediavault-standbysystemdisk: an OpenMediaVault 8 plugin that keeps a
 bootable standby copy of the system disk on a second disk, refreshed
-nightly and before every apt run. The copying is done by **os-clone**, a
+once changes have settled (also before apt runs). The copying is done by **os-clone**, a
 tool (the "engine", `usr/sbin/os-clone`, shipped in this package); the
 plugin configures, schedules, shows and reports it. A Python helper (`usr/sbin/omv-standbysystemdisk`) is the only
 code that runs os-clone or reads its files; OMV (PHP RPC, salt, YAML

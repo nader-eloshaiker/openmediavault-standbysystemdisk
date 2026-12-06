@@ -2,7 +2,7 @@
 title: openmediavault-standbysystemdisk
 description: >-
   Free OpenMediaVault plugin that keeps a startable copy of the system disk
-  on a second disk, refreshed every night and before every update. If the
+  on a second disk, kept up to date once changes have settled. If the
   system disk dies or an update breaks something, start from the copy.
 url: https://nader-eloshaiker.github.io
 baseurl: /openmediavault-standbysystemdisk

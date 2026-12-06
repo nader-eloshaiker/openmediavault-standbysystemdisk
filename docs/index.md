@@ -2,7 +2,7 @@
 title: A standby system disk for OpenMediaVault
 description: >-
   Keep a startable copy of the OpenMediaVault system disk on a second disk,
-  refreshed every night and before every update. If the system disk dies,
+  kept up to date once changes have settled. If the system disk dies,
   the NAS starts from the copy; if an update breaks something, choose the
   copy in the boot menu.
 image: /images/banner.png
@@ -13,9 +13,9 @@ image: /images/banner.png
 [Source on GitHub](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk){: .btn }
 
 > **Not released yet.** The plugin works on its reference NAS: copies,
-> a start from the copy, and the way back. It is not in omv-extras yet,
-> and rebuilding a replaced system disk from the copy is not automated
-> yet.
+> a start from the copy, and the way back. Rebuilding a replaced system
+> disk from the copy is one command, tested in a VM. It is not in
+> omv-extras yet.
 
 [OpenMediaVault](https://www.openmediavault.org/) (OMV) runs from one
 small system disk, often a cheap SSD or a USB stick. When that disk
@@ -28,9 +28,10 @@ This plugin keeps a **second, startable copy of the system disk**:
 - ✅ **The system disk dies**: the NAS starts from the copy by itself.
 - ✅ **An update breaks something**: choose **OMV standby** in the boot
   menu and the system starts as it was before the update.
-- ✅ **Copies itself**: every night, and before every update through
-  apt or Update Management. If the copy before an update fails, the
-  update does not go ahead.
+- ✅ **Copies itself, but not too soon**: a change reaches the copy only
+  after the system has stayed the same for a few days (2 by default),
+  at night or before an update. So a change that breaks something is not
+  copied before you notice. **Clone now** copies at once.
 - ✅ **Never touches your data**: only the disk OMV runs from is copied.
   Data disks, RAID and ZFS pool members are never offered as the
   standby, and a new standby needs its serial number typed to confirm.
@@ -77,13 +78,27 @@ Nothing copies itself while it runs from the standby.
 
 ## Common questions
 
+### Why wait before copying a change?
+
+A copy made every night trusts that the system works at that moment. If
+a setting or an update breaks something during the day, a nightly copy
+puts the broken system on the standby too. Waiting until the system has
+stayed the same for a few days gives you time to notice. Each new change
+starts the count again. The Status page shows what is waiting, and if
+the system keeps changing, it warns you and suggests **Clone now**.
+
 ### What happens after the NAS has started from the copy?
 
-It runs as normal, from the copy. When the main system disk is back,
-the plugin sees that the copy was started and does **not** copy over it:
-copies pause until you click **Pause / resume copies**. Work you did
-while running from the copy is never lost by accident, and a main disk
-you are still repairing is never copied over it.
+It runs as normal, from the copy. To get a main system disk again, fit
+a new empty disk and run `os-clone --reverse --to SERIAL` while still
+running from the copy: it copies the system, with the work you did, to
+the new disk and makes it start first.
+
+Back on the main disk, the plugin sees that the copy was started and
+does **not** copy over it: copies pause until you click **Pause / resume
+copies**. Work you did while running from the copy is never lost by
+accident, and a main disk you are still repairing is never copied over
+it.
 
 ### Can I stop the copies for a while?
 

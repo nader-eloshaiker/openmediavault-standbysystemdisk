@@ -21,7 +21,7 @@ The repository is private until the owner decides. Then:
 
 ## Repository description (About box)
 
-> OpenMediaVault plugin that keeps a bootable standby copy of the system disk on a second disk, refreshed nightly and before every update.
+> OpenMediaVault plugin that keeps a bootable standby copy of the system disk on a second disk, kept up to date once changes have settled.
 
 Website field: `https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/`.
 
