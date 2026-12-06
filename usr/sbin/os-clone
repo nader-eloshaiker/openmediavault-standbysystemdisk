@@ -24,6 +24,9 @@ Settings: /etc/os-clone/os-clone.conf. See os-clone/README.md.
   os-clone --dry-run [--trigger ...]    show what a copy would do
   os-clone --apt-hook                   for DPkg::Pre-Invoke
   os-clone --booted-from-standby        exit 0 when running from the standby
+  os-clone --reverse --to SERIAL [--to-boot SERIAL] [--dry-run]
+                                        from the standby: rebuild the main
+                                        system on an empty disk (and stick)
 
 Exit statuses and the status file follow docs/engine-contract.md.
 """
@@ -73,6 +76,13 @@ L_ESP = "STANDBY_EFI"         # vfat, at most 11 characters
 L_BOOT = "omv-standby-boot"   # ext4, at most 16 characters
 L_ROOT = "omv-standby"
 L_SWAP = "standby-swap"     # swap labels read back as 15 at most
+STANDBY_LABELS = {"esp": L_ESP, "boot": L_BOOT, "root": L_ROOT,
+                  "swap": L_SWAP}
+# Labels of a main system rebuilt by --reverse: never read as a copy.
+MAIN_LABELS = {"esp": "OMV_EFI", "boot": "omv-boot", "root": "omv-root",
+               "swap": "omv-swap"}
+# The firmware boot entry --reverse makes for the rebuilt main system.
+MAIN_ENTRY = "OMV main"
 
 # The kernel parameter only the standby's GRUB passes.
 MARKER = "os_clone=standby"
@@ -436,18 +446,28 @@ def classify(nodes, name, kind):
             "if you are sure it is not needed" % name)
 
 
-def find_target(nodes, serial, main, what):
+def find_target(nodes, serial, main, what, role="standby"):
     found = disks_with_serial(nodes, serial)
     if not found:
-        raise Stop(E_MISSING, "the standby %s (%s) is not connected"
-                   % (what, serial))
+        raise Stop(E_MISSING, "the %s %s (%s) is not connected"
+                   % (role, what, serial))
     if len(found) > 1:
         raise Stop(E_TARGET, "more than one disk has the serial %s" % serial)
     disk = found[0]
     if disk["name"] in [d["name"] for d in running_disks(main)]:
-        raise Stop(E_TARGET, "the standby %s %s is a disk the system is "
-                   "running from" % (what, serial))
+        raise Stop(E_TARGET, "the %s %s %s is a disk the system is "
+                   "running from" % (role, what, serial))
     return disk
+
+
+def reverse_state(nodes, name, kind):
+    """'empty' or a reason to refuse: --reverse writes only to an empty
+    disk, never over an earlier copy or an old system."""
+    state = classify(nodes, name, kind)
+    if state == "copy":
+        return ("%s holds a standby copy: wipe it first if you are sure it "
+                "is not needed" % name)
+    return state
 
 
 def by_label(nodes, disk, fstype, label):
@@ -463,7 +483,8 @@ def used_bytes(path):
     return (st.f_blocks - st.f_bfree) * st.f_frsize
 
 
-def check_sizes(main, nodes, boot_disk, root_disk, states, used):
+def check_sizes(main, nodes, boot_disk, root_disk, states, used,
+                role="standby"):
     """Raise Stop(E_TARGET) if the standby cannot hold the system."""
     need_root = int(used["/"] * 1.1) + GiB
     swap = main["swap"]["size"] if main["swap"] else 0
@@ -471,8 +492,8 @@ def check_sizes(main, nodes, boot_disk, root_disk, states, used):
         if states["boot"] == "empty":
             need = main["esp"]["size"] + main["boot"]["size"] + 2 * MiB
             if boot_disk["size"] < need:
-                raise Stop(E_TARGET, "the standby stick is too small: %d MiB "
-                           "needed" % (need // MiB))
+                raise Stop(E_TARGET, "the %s stick is too small: %d MiB "
+                           "needed" % (role, need // MiB))
         else:
             esp = by_label(nodes, boot_disk, "vfat", L_ESP)
             boot = by_label(nodes, boot_disk, "ext4", L_BOOT)
@@ -483,8 +504,9 @@ def check_sizes(main, nodes, boot_disk, root_disk, states, used):
     esp_size = main["esp"]["size"] if main["kind"] == "single" else 0
     if states["root"] == "empty":
         if root_disk["size"] < need_root + swap + esp_size + 2 * MiB:
-            raise Stop(E_TARGET, "the standby disk is too small: %d GiB "
-                       "needed" % ((need_root + swap + esp_size) // GiB + 1))
+            raise Stop(E_TARGET, "the %s disk is too small: %d GiB "
+                       "needed" % (role,
+                                   (need_root + swap + esp_size) // GiB + 1))
     else:
         root = by_label(nodes, root_disk, "ext4", L_ROOT)
         if root["size"] < need_root:
@@ -754,8 +776,9 @@ def write_file(path, text, mode=0o644):
     os.chmod(path, mode)
 
 
-def fix_copy(main, standby, nodes, when):
-    """Make the copy start from the standby disks, by their own UUIDs."""
+def point_at(main, standby, nodes):
+    """Make the copy under TARGET name its own disks, by their own UUIDs:
+    fstab, resume and GRUB settings."""
     idmap = identity_map(main, standby)
     ids = main_ids(main, nodes)
     t = TARGET
@@ -779,6 +802,11 @@ def fix_copy(main, standby, nodes, when):
             if new != old:
                 write_file(path, new, os.stat(path).st_mode & 0o7777)
 
+
+def fix_copy(main, standby, nodes, when):
+    """Make the copy start from the standby disks and say what it is."""
+    point_at(main, standby, nodes)
+    t = TARGET
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(when))
     write_file(t + STAMP, "cloned=%d\ncloned_at=%s\nfrom=%s\nfrom_boot=%s\n"
                % (when, stamp, main["root_disk"]["serial"],
@@ -792,6 +820,17 @@ def fix_copy(main, standby, nodes, when):
                "GRUB_DISTRIBUTOR=\"OMV standby\"\n"
                "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT %s\"\n"
                % MARKER)
+
+
+def fix_main(running, target, nodes):
+    """Make a main system rebuilt from the standby start from its own
+    disks, as a main system: none of the standby's own files, no marker."""
+    point_at(running, target, nodes)
+    for rel in OWN_FILES + (STARTED,):
+        try:
+            os.remove(TARGET + rel)
+        except FileNotFoundError:
+            pass
 
 
 def ensure_uuid_links(standby):
@@ -823,21 +862,34 @@ def install_grub(mounts, standby):
     return cfg
 
 
-def verify_copy(main, standby, grub_cfg, fstab_text):
+def verify_copy(main, standby, grub_cfg, fstab_text, as_standby=True):
+    """Problems with the copy under TARGET. main: the system it was copied
+    from; standby: the disks it is on. as_standby=False for --reverse,
+    where the copy is a main system and must not carry the marker."""
     problems = check_fstab(fstab_text, standby)
     if not id_pattern(standby["root"]["uuid"]).search(grub_cfg):
-        problems.append("grub.cfg on the copy does not start the standby's /")
+        problems.append("grub.cfg on the copy does not start the %s's /"
+                        % ("standby" if as_standby else "new main disk"))
     for key in ("root", "boot"):
         if main[key] and main[key]["uuid"] and \
                 id_pattern(main[key]["uuid"]).search(grub_cfg):
-            problems.append("grub.cfg on the copy still names the main %s"
-                            % ("/" if key == "root" else "/boot"))
-    if MARKER not in grub_cfg:
+            problems.append("grub.cfg on the copy still names the %s %s"
+                            % ("main" if as_standby else "standby",
+                               "/" if key == "root" else "/boot"))
+    if as_standby and MARKER not in grub_cfg:
         problems.append("grub.cfg on the copy lacks the %s marker" % MARKER)
+    if not as_standby and MARKER in grub_cfg:
+        problems.append("grub.cfg on the new main disk has the %s marker"
+                        % MARKER)
+    if not as_standby:
+        for rel in OWN_FILES + (STARTED,):
+            if os.path.exists(TARGET + rel):
+                problems.append("%s is on the new main disk" % rel)
     for rel in ("/boot/efi/EFI/BOOT/BOOTX64.EFI",
                 "/boot/efi/EFI/debian/grubx64.efi"):
         if not os.path.isfile(TARGET + rel):
-            problems.append("%s is missing on the standby" % rel)
+            problems.append("%s is missing on the %s" % (
+                rel, "standby" if as_standby else "new main disk"))
     return problems
 
 
@@ -863,6 +915,35 @@ def ensure_entry(s, esp_disk, esp):
     order = new_order(after["order"], info["current"], new[0])
     run(["efibootmgr", "-q", "-o", ",".join(order)])
     return [], new[0]
+
+
+def first_in_order(order, new):
+    """Put new first in the boot order."""
+    return [new] + [x for x in order if x != new]
+
+
+def ensure_main_entry(esp_disk, esp):
+    """Boot entry MAIN_ENTRY for a rebuilt main system, first in the boot
+    order. Entries of that name for another ESP (an earlier rebuild) go."""
+    info = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
+    for n, (label, path) in sorted(info["entries"].items()):
+        if label == MAIN_ENTRY and not entry_points_at(path, esp_disk, esp):
+            run(["efibootmgr", "-q", "-b", n, "-B"])
+    info = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
+    mine = [n for n, (label, _) in info["entries"].items()
+            if label == MAIN_ENTRY]
+    if not mine:
+        run(["efibootmgr", "-q", "-c", "-d", esp_disk["name"], "-p", "1",
+             "-L", MAIN_ENTRY, "-l", "\\EFI\\debian\\grubx64.efi"])
+        info = parse_efibootmgr(run(["efibootmgr", "-v"],
+                                    capture=True).stdout)
+        mine = [n for n, (label, _) in info["entries"].items()
+                if label == MAIN_ENTRY]
+    if len(mine) != 1:
+        return ["could not find the boot entry %r" % MAIN_ENTRY], None
+    run(["efibootmgr", "-q", "-o",
+         ",".join(first_in_order(info["order"], mine[0]))])
+    return [], mine[0]
 
 
 def discover(s, st):
@@ -891,17 +972,82 @@ def discover(s, st):
     return nodes, main, boot_disk, root_disk, states
 
 
-def standby_parts(nodes, main, boot_disk, root_disk):
+def standby_parts(nodes, main, boot_disk, root_disk, labels=STANDBY_LABELS,
+                  role="standby"):
     esp_disk = boot_disk if main["kind"] == "split" else root_disk
-    sb = {"root": by_label(nodes, root_disk, "ext4", L_ROOT),
-          "swap": by_label(nodes, root_disk, "swap", L_SWAP),
-          "esp": by_label(nodes, esp_disk, "vfat", L_ESP),
-          "boot": by_label(nodes, boot_disk, "ext4", L_BOOT)
+    sb = {"root": by_label(nodes, root_disk, "ext4", labels["root"]),
+          "swap": by_label(nodes, root_disk, "swap", labels["swap"]),
+          "esp": by_label(nodes, esp_disk, "vfat", labels["esp"]),
+          "boot": by_label(nodes, boot_disk, "ext4", labels["boot"])
           if boot_disk else None}
     need = ["root", "esp"] + (["boot"] if boot_disk else [])
     if not all(sb[k] and sb[k].get("uuid") for k in need):
-        raise Stop(E_FAIL, "the standby's partitions were not found")
+        raise Stop(E_FAIL, "the %s's partitions were not found" % role)
     return sb, esp_disk
+
+
+def prepare_disks(main, boot_disk, root_disk, states, labels, role):
+    """Partition and format the empty disks among the target's."""
+    split = main["kind"] == "split"
+    if split and states["boot"] == "empty":
+        say("Preparing the %s stick %s" % (role, boot_disk["name"]))
+        partition_stick(boot_disk, main)
+        p = parts_by_number(lsblk(), boot_disk)
+        if set(p) != {1, 2}:
+            raise Stop(E_FAIL, "the new partitions on %s did not appear"
+                       % boot_disk["name"])
+        run(["mkfs.vfat", "-F", "32", "-n", labels["esp"], p[1]["name"]],
+            capture=True)
+        run(["mkfs.ext4", "-q", "-F", "-L", labels["boot"], p[2]["name"]])
+    if states["root"] == "empty":
+        say("Preparing the %s disk %s" % (role, root_disk["name"]))
+        partition_disk(root_disk, main)
+        p = parts_by_number(lsblk(), root_disk)
+        layout_ = ([("vfat", labels["esp"])] if not split else []) + \
+            ([("swap", labels["swap"])] if main["swap"] else []) + \
+            [("ext4", labels["root"])]
+        if set(p) != set(range(1, len(layout_) + 1)):
+            raise Stop(E_FAIL, "the new partitions on %s did not appear"
+                       % root_disk["name"])
+        for n, (fs, label) in enumerate(layout_, 1):
+            if fs == "vfat":
+                run(["mkfs.vfat", "-F", "32", "-n", label, p[n]["name"]],
+                    capture=True)
+            elif fs == "swap":
+                run(["mkswap", "-L", label, p[n]["name"]], capture=True)
+            else:
+                run(["mkfs.ext4", "-q", "-F", "-L", label, p[n]["name"]])
+    settle()
+
+
+def mount_source_view(m):
+    """The read-only bind view of / at SOURCE (see SOURCE)."""
+    for stale in (TARGET, SOURCE):
+        if os.path.ismount(stale):
+            run(["umount", "-R", stale])
+    m.mount(["--bind", "/"], SOURCE)
+    run(["mount", "--make-private", SOURCE])
+    run(["mount", "-o", "remount,bind,ro", SOURCE])
+
+
+def copy_system(m, target, split, excludes):
+    """Copy /, /boot and the ESP to target; its / is mounted at TARGET."""
+    say("Copying / to %s" % target["root"]["name"])
+    ex = []
+    for e in ROOT_EXCLUDES + tuple(excludes):
+        ex += ["--exclude", e]
+    copied = rsync(["-aAXHx", "--numeric-ids", "--delete"] + ex,
+                   SOURCE + "/", TARGET + "/")
+    if split:
+        m.mount([target["boot"]["name"]], TARGET + "/boot")
+        say("Copying /boot to %s" % target["boot"]["name"])
+        copied += rsync(["-aAXHx", "--numeric-ids", "--delete"],
+                        "/boot/", TARGET + "/boot/")
+    m.mount([target["esp"]["name"]], TARGET + "/boot/efi")
+    say("Copying the ESP to %s" % target["esp"]["name"])
+    copied += rsync(["-rtx", "--delete", "--modify-window=2"],
+                    "/boot/efi/", TARGET + "/boot/efi/")
+    return copied
 
 
 def started_since_copy(root):
@@ -932,15 +1078,7 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
                                          time.localtime(last_apt)),
                            s["hold_days"]))
     if trigger != "apt" and not dry_run:
-        # Never copy a half-upgraded system: hold dpkg's front-end lock
-        # for the whole copy (apt holds it already when it runs the hook).
-        dpkg_lock = open(DPKG_LOCK, "a")
-        try:
-            fcntl.lockf(dpkg_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            dpkg_lock.close()
-            raise Stop(E_BUSY, "apt or dpkg is running; try again later")
-        st["_dpkg_lock"] = dpkg_lock
+        hold_dpkg_lock(st)
     apt_id = apt_identity() if trigger == "apt" else None
     if apt_id:
         try:
@@ -985,45 +1123,15 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
 
     st["standby"] = root_disk["serial"]
     st["standby_boot"] = boot_disk["serial"] if boot_disk else ""
-    if split and states["boot"] == "empty":
-        say("Preparing the standby stick %s" % boot_disk["name"])
-        partition_stick(boot_disk, main)
-        p = parts_by_number(lsblk(), boot_disk)
-        if set(p) != {1, 2}:
-            raise Stop(E_FAIL, "the new partitions on %s did not appear"
-                       % boot_disk["name"])
-        run(["mkfs.vfat", "-F", "32", "-n", L_ESP, p[1]["name"]], capture=True)
-        run(["mkfs.ext4", "-q", "-F", "-L", L_BOOT, p[2]["name"]])
-    if states["root"] == "empty":
-        say("Preparing the standby disk %s" % root_disk["name"])
-        partition_disk(root_disk, main)
-        p = parts_by_number(lsblk(), root_disk)
-        layout_ = ([("vfat", L_ESP)] if not split else []) + \
-            ([("swap", L_SWAP)] if main["swap"] else []) + [("ext4", L_ROOT)]
-        if set(p) != set(range(1, len(layout_) + 1)):
-            raise Stop(E_FAIL, "the new partitions on %s did not appear"
-                       % root_disk["name"])
-        for n, (fs, label) in enumerate(layout_, 1):
-            if fs == "vfat":
-                run(["mkfs.vfat", "-F", "32", "-n", label, p[n]["name"]],
-                    capture=True)
-            elif fs == "swap":
-                run(["mkswap", "-L", label, p[n]["name"]], capture=True)
-            else:
-                run(["mkfs.ext4", "-q", "-F", "-L", label, p[n]["name"]])
-    settle()
+    prepare_disks(main, boot_disk, root_disk, states, STANDBY_LABELS,
+                  "standby")
     nodes = probe(lsblk(), [d["name"] for d in (boot_disk, root_disk) if d])
     standby, esp_disk = standby_parts(nodes, main, boot_disk, root_disk)
 
     m = Mounts()
     copied = 0
     try:
-        for stale in (TARGET, SOURCE):
-            if os.path.ismount(stale):
-                run(["umount", "-R", stale])
-        m.mount(["--bind", "/"], SOURCE)
-        run(["mount", "--make-private", SOURCE])
-        run(["mount", "-o", "remount,bind,ro", SOURCE])
+        mount_source_view(m)
         m.mount([standby["root"]["name"]], TARGET)
         started = started_since_copy(TARGET)
         if started is not None and not overwrite_started:
@@ -1033,21 +1141,7 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
                            time.strftime(" on %Y-%m-%d %H:%M",
                                          time.localtime(started))
                            if started else ""))
-        say("Copying / to %s" % standby["root"]["name"])
-        ex = []
-        for e in ROOT_EXCLUDES + tuple(excludes):
-            ex += ["--exclude", e]
-        copied += rsync(["-aAXHx", "--numeric-ids", "--delete"] + ex,
-                        SOURCE + "/", TARGET + "/")
-        if split:
-            m.mount([standby["boot"]["name"]], TARGET + "/boot")
-            say("Copying /boot to %s" % standby["boot"]["name"])
-            copied += rsync(["-aAXHx", "--numeric-ids", "--delete"],
-                            "/boot/", TARGET + "/boot/")
-        m.mount([standby["esp"]["name"]], TARGET + "/boot/efi")
-        say("Copying the ESP to %s" % standby["esp"]["name"])
-        copied += rsync(["-rtx", "--delete", "--modify-window=2"],
-                        "/boot/efi/", TARGET + "/boot/efi/")
+        copied += copy_system(m, standby, split, excludes)
         say("Pointing the copy at the standby")
         fix_copy(main, standby, nodes, now)
         say("Setting up GRUB on the standby")
@@ -1142,6 +1236,133 @@ def check(s, st):
         "cloned_at", "?")
 
 
+def hold_dpkg_lock(st):
+    """Never copy a half-upgraded system: hold dpkg's front-end lock for
+    the whole copy (apt holds it already when it runs the hook)."""
+    dpkg_lock = open(DPKG_LOCK, "a")
+    try:
+        fcntl.lockf(dpkg_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        dpkg_lock.close()
+        raise Stop(E_BUSY, "apt or dpkg is running; try again later")
+    st["_dpkg_lock"] = dpkg_lock
+
+
+def reverse(s, st, to_root, to_boot, dry_run):
+    """Running from the standby: rebuild the main system on an empty disk
+    (and, with the split layout, an empty stick), named by serial."""
+    nodes = lsblk()
+    mounts = {mp: mount_source(mp) for mp in ("/", "/boot", "/boot/efi")}
+    running = layout(nodes, mounts, active_swaps(), read_fstab("/etc/fstab"))
+    st["booted_from"] = running["root_disk"]["serial"]
+    with open("/proc/cmdline") as f:
+        cmdline = f.read()
+    if not booted_from_standby(running, s, cmdline):
+        raise Stop(E_USAGE, "--reverse rebuilds the main system from the "
+                   "standby, so it runs only while the system runs from "
+                   "the standby")
+    split = running["kind"] == "split"
+    if split and not to_boot:
+        raise Stop(E_USAGE, "this system starts from a stick: name the new "
+                   "main stick too, with --to-boot SERIAL")
+    if to_boot and not split:
+        raise Stop(E_USAGE, "--to-boot is only for a system that starts "
+                   "from a separate stick")
+    if to_boot and to_boot == to_root:
+        raise Stop(E_USAGE, "--to and --to-boot name the same disk")
+    boot_disk = find_target(nodes, to_boot, running, "stick", "new main") \
+        if split else None
+    root_disk = find_target(nodes, to_root, running, "disk", "new main")
+    probe(nodes, [d["name"] for d in running_disks(running)]
+          + [d["name"] for d in (boot_disk, root_disk) if d])
+    states = {"root": reverse_state(nodes, root_disk["name"],
+                                    "root" if split else "single")}
+    if split:
+        states["boot"] = reverse_state(nodes, boot_disk["name"], "boot")
+    for v in states.values():
+        if v != "empty":
+            raise Stop(E_TARGET, v)
+    mps = ("/", "/boot/efi") + (("/boot",) if split else ())
+    used = {mp: used_bytes(mp) for mp in mps}
+    check_sizes(running, nodes, boot_disk, root_disk, states, used,
+                "new main")
+    if split:
+        say("Running from the standby: / on %s (%s), /boot and ESP on %s "
+            "(%s)" % (running["root_disk"]["name"],
+                      running["root_disk"]["serial"],
+                      running["boot_disk"]["name"],
+                      running["boot_disk"]["serial"]))
+        say("New main system: / on %s (%s), /boot and ESP on %s (%s)" % (
+            root_disk["name"], root_disk["serial"], boot_disk["name"],
+            boot_disk["serial"]))
+    else:
+        say("Running from the standby: %s (%s)" % (
+            running["root_disk"]["name"], running["root_disk"]["serial"]))
+        say("New main system: %s (%s)" % (root_disk["name"],
+                                          root_disk["serial"]))
+    if dry_run:
+        for what, d in (("stick", boot_disk), ("disk", root_disk)):
+            if d:
+                say("Would partition and format the new main %s %s"
+                    % (what, d["name"]))
+        say("Would copy / (%.1f GiB used)%s and the ESP, then set up GRUB "
+            "on the new main system" % (used["/"] / GiB,
+                                        ", /boot" if split else ""))
+        if s["nvram"]:
+            say("Would create the boot entry %r, first in the boot order"
+                % MAIN_ENTRY)
+        return 0, "dry run"
+
+    hold_dpkg_lock(st)
+    prepare_disks(running, boot_disk, root_disk, states, MAIN_LABELS,
+                  "new main")
+    nodes = probe(lsblk(), [d["name"] for d in (boot_disk, root_disk) if d])
+    target, esp_disk = standby_parts(nodes, running, boot_disk, root_disk,
+                                     MAIN_LABELS, "new main system")
+    m = Mounts()
+    try:
+        mount_source_view(m)
+        m.mount([target["root"]["name"]], TARGET)
+        copied = copy_system(m, target, split, ())
+        say("Pointing the new main system at its own disks")
+        fix_main(running, target, nodes)
+        say("Setting up GRUB on the new main system")
+        grub_cfg = install_grub(m, target)
+        with open(TARGET + "/etc/fstab") as f:
+            problems = verify_copy(running, target, grub_cfg, f.read(),
+                                   as_standby=False)
+        if problems:
+            raise Stop(E_FAIL, problems[0])
+    finally:
+        released = m.release()
+        subprocess.run(["sync"])
+    if not released:
+        raise Stop(E_FAIL, "could not unmount the new main system under %s"
+                   % TARGET)
+
+    warnings = []
+    if s["nvram"]:
+        try:
+            warnings, entry = ensure_main_entry(nodes[esp_disk["name"]],
+                                                target["esp"])
+        except Stop as e:       # the copy itself is good
+            warnings, entry = ["boot entry: " + e.message], None
+        if entry:
+            say("Boot entry Boot%s %r is first in the boot order"
+                % (entry, MAIN_ENTRY))
+    st["bytes"] = copied
+    msg = "Rebuilt the main system on %s" % root_disk["serial"]
+    if boot_disk:
+        msg += " and %s" % boot_disk["serial"]
+    msg += (" (%.1f GiB). Restart to run from it; then resume copies to "
+            "refresh the standby" % (copied / GiB))
+    for w in warnings:
+        say("Warning: " + w)
+    if warnings:
+        msg += "; " + warnings[0]
+    return 0, msg
+
+
 # --- Entry points ---------------------------------------------------------
 
 def apt_hook():
@@ -1186,16 +1407,31 @@ def main(argv):
     g.add_argument("--check", action="store_true")
     g.add_argument("--apt-hook", action="store_true")
     g.add_argument("--booted-from-standby", action="store_true")
+    g.add_argument("--reverse", action="store_true",
+                   help="running from the standby: rebuild the main system "
+                   "on the empty disk --to (and stick --to-boot)")
     g.add_argument("--version", action="version", version=VERSION)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--overwrite-started", action="store_true",
                     help="copy even if the standby was started since the "
                     "last copy")
+    ap.add_argument("--to", metavar="SERIAL",
+                    help="--reverse: the empty disk for the new main /")
+    ap.add_argument("--to-boot", metavar="SERIAL",
+                    help="--reverse, split layout: the empty stick for the "
+                    "new main /boot and ESP")
     a = ap.parse_args(argv)
     if not (a.trigger or a.check or a.apt_hook or a.booted_from_standby
-            or a.dry_run):
-        ap.error("give --trigger, --check, --dry-run, --apt-hook or "
-                 "--booted-from-standby")
+            or a.dry_run or a.reverse):
+        ap.error("give --trigger, --check, --dry-run, --apt-hook, "
+                 "--booted-from-standby or --reverse")
+    if a.reverse and not a.to:
+        ap.error("--reverse needs --to SERIAL: the empty disk to rebuild "
+                 "the main system on")
+    if (a.to or a.to_boot) and not a.reverse:
+        ap.error("--to and --to-boot go with --reverse")
+    if a.reverse and a.overwrite_started:
+        ap.error("--overwrite-started does not go with --reverse")
 
     if os.geteuid() != 0:
         say("os-clone must run as root")
@@ -1208,13 +1444,14 @@ def main(argv):
         except Stop as e:
             say(e.message)
             return E_USAGE
-    if a.dry_run and not a.trigger:
+    if a.dry_run and not (a.trigger or a.reverse):
         a.trigger = "manual"
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGHUP, on_signal)
     prev = read_status()
-    st = {"mode": "check" if a.check else "clone",
+    st = {"mode": "check" if a.check else "reverse" if a.reverse
+          else "clone",
           "trigger": a.trigger or "", "started": int(time.time()),
           "finished": 0, "exit": 0, "result": "", "message": "",
           "bytes": 0, "booted_from": "", "standby": "",
@@ -1231,6 +1468,9 @@ def main(argv):
             raise Stop(E_BUSY, "another os-clone run is in progress")
         if a.check:
             code, msg = check(s, st)
+        elif a.reverse:
+            code, msg = reverse(s, st, a.to.strip(),
+                                (a.to_boot or "").strip(), a.dry_run)
         else:
             code, msg = clone(s, a.trigger, a.dry_run, st,
                               a.overwrite_started)

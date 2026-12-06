@@ -496,5 +496,176 @@ class TestPackagingFiles(unittest.TestCase):
             self.assertIn(f, oc.ROOT_EXCLUDES)
 
 
+class TestReverse(unittest.TestCase):
+    """--reverse: rebuild the main system from the standby."""
+
+    def setUp(self):
+        # Running from the standby: / on M2-TWO, /boot and ESP on STICK-B.
+        self.n = nodes(copy_stick(), copy_disk(), EMPTY_STICK_2,
+                       disk("/dev/sdf", "NEW-ROOT"), OLD_QTS_AT_SDG, DATA,
+                       MAIN_STICK_UNMOUNTED)
+        for k in ("/dev/sdc1", "/dev/sdc2", "/dev/sdd2", "/dev/sdd1"):
+            self.n[k]["mountpoints"] = {"/dev/sdc1": ["/boot/efi"],
+                                        "/dev/sdc2": ["/boot"],
+                                        "/dev/sdd2": ["/"],
+                                        "/dev/sdd1": ["[SWAP]"]}[k]
+        mounts = {"/": ("/dev/sdd2", "ext4"), "/boot": ("/dev/sdc2", "ext4"),
+                  "/boot/efi": ("/dev/sdc1", "vfat")}
+        fstab = [("UUID=sb-root-uuid", "/", "ext4"),
+                 ("UUID=sb-boot-uuid", "/boot", "ext4"),
+                 ("UUID=AAAA-BBBB", "/boot/efi", "vfat")]
+        self.running = oc.layout(self.n, mounts, ["/dev/sdd1"], fstab)
+
+    def test_running_is_the_standby(self):
+        self.assertTrue(oc.booted_from_standby(self.running, SETTINGS, ""))
+
+    def test_only_an_empty_disk(self):
+        self.assertEqual(oc.reverse_state(self.n, "/dev/sdf", "root"),
+                         "empty")
+        self.assertEqual(oc.reverse_state(self.n, "/dev/sdh", "boot"),
+                         "empty")
+
+    def test_an_earlier_copy_is_refused(self):
+        n = nodes(copy_disk("/dev/sdx", "OLD-COPY"))
+        self.assertEqual(oc.classify(n, "/dev/sdx", "root"), "copy")
+        self.assertIn("holds a standby copy",
+                      oc.reverse_state(n, "/dev/sdx", "root"))
+
+    def test_an_old_system_or_data_is_refused(self):
+        self.assertIn("wipe it first",
+                      oc.reverse_state(self.n, "/dev/sdg", "root"))
+        self.assertIn("wipe it first",
+                      oc.reverse_state(self.n, "/dev/sdb", "boot"))
+        self.assertIn("zfs_member",
+                      oc.reverse_state(self.n, "/dev/sde", "root"))
+
+    def test_the_running_standby_is_refused(self):
+        with self.assertRaises(oc.Stop) as c:
+            oc.find_target(self.n, "M2-TWO", self.running, "disk",
+                           "new main")
+        self.assertEqual(c.exception.code, oc.E_TARGET)
+        self.assertIn("new main", c.exception.message)
+
+    def test_rebuilt_main_is_never_read_as_a_copy(self):
+        lab = oc.MAIN_LABELS
+        d = disk("/dev/sdx", "X", pttype="gpt", children=[
+            part("/dev/sdx1", 1, "swap", lab["swap"], "a"),
+            part("/dev/sdx2", 2, "ext4", lab["root"], "b")])
+        s = disk("/dev/sdy", "Y", pttype="dos", children=[
+            part("/dev/sdy1", 1, "vfat", lab["esp"], "c"),
+            part("/dev/sdy2", 2, "ext4", lab["boot"], "d")])
+        n = nodes(d, s)
+        self.assertNotIn(oc.classify(n, "/dev/sdx", "root"),
+                         ("empty", "copy"))
+        self.assertNotIn(oc.classify(n, "/dev/sdy", "boot"),
+                         ("empty", "copy"))
+        for k in lab:
+            self.assertNotEqual(lab[k], oc.STANDBY_LABELS[k])
+
+    def test_main_label_lengths(self):
+        self.assertLessEqual(len(oc.MAIN_LABELS["esp"]), 11)
+        self.assertLessEqual(len(oc.MAIN_LABELS["boot"]), 16)
+        self.assertLessEqual(len(oc.MAIN_LABELS["root"]), 16)
+        self.assertLessEqual(len(oc.MAIN_LABELS["swap"]), 15)
+
+    def test_main_entry_goes_first(self):
+        self.assertEqual(oc.first_in_order(["0003", "0000", "0007"], "0007"),
+                         ["0007", "0003", "0000"])
+        self.assertEqual(oc.first_in_order([], "0007"), ["0007"])
+
+    def _target(self):
+        return {"root": {"name": "/dev/sdf2", "uuid": "new-root-uuid"},
+                "boot": {"name": "/dev/sdh2", "uuid": "new-boot-uuid"},
+                "esp": {"name": "/dev/sdh1", "uuid": "NEW1-ESP1"},
+                "swap": None}
+
+    def _tree(self, t, marker=False, stamp=False):
+        os.makedirs(t + "/boot/efi/EFI/BOOT")
+        os.makedirs(t + "/boot/efi/EFI/debian")
+        for f in ("/boot/efi/EFI/BOOT/BOOTX64.EFI",
+                  "/boot/efi/EFI/debian/grubx64.efi"):
+            open(t + f, "w").close()
+        if stamp:
+            os.makedirs(t + "/etc/os-clone")
+            open(t + oc.STAMP, "w").close()
+        cfg = "linux /vmlinuz root=UUID=new-root-uuid ro quiet"
+        return cfg + (" " + oc.MARKER if marker else "")
+
+    def test_verify_new_main(self):
+        fstab = ("UUID=new-root-uuid / ext4 defaults 0 1\n"
+                 "UUID=new-boot-uuid /boot ext4 defaults 0 2\n"
+                 "UUID=NEW1-ESP1 /boot/efi vfat umask=0077 0 1\n")
+        with tempfile.TemporaryDirectory() as t:
+            old, oc.TARGET = oc.TARGET, t
+            try:
+                good = self._tree(t)
+                self.assertEqual(oc.verify_copy(self.running, self._target(),
+                                                good, fstab, False), [])
+                marked = good + " " + oc.MARKER
+                self.assertTrue(any("marker" in p for p in oc.verify_copy(
+                    self.running, self._target(), marked, fstab, False)))
+                names_sb = good + " search sb-boot-uuid"
+                self.assertTrue(any("standby /boot" in p for p in
+                                    oc.verify_copy(self.running,
+                                                   self._target(), names_sb,
+                                                   fstab, False)))
+                os.makedirs(t + "/etc/os-clone")
+                open(t + oc.STAMP, "w").close()
+                self.assertTrue(any(oc.STAMP in p for p in oc.verify_copy(
+                    self.running, self._target(), good, fstab, False)))
+            finally:
+                oc.TARGET = old
+
+    def test_fix_main_points_at_new_disks_and_drops_standby_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            old, oc.TARGET = oc.TARGET, t
+            try:
+                self._tree(t, stamp=True)
+                os.makedirs(t + "/var/lib/os-clone")
+                open(t + oc.STARTED, "w").close()
+                os.makedirs(t + "/etc/default/grub.d")
+                with open(t + oc.GRUB_CFG, "w") as f:
+                    f.write('GRUB_DISTRIBUTOR="OMV standby"\n')
+                with open(t + "/etc/fstab", "w") as f:
+                    f.write("UUID=sb-root-uuid / ext4 defaults 0 1\n"
+                            "UUID=sb-boot-uuid /boot ext4 defaults 0 2\n"
+                            "UUID=AAAA-BBBB /boot/efi vfat umask=0077 0 1\n"
+                            "UUID=photos-uuid /srv/photos ext4 defaults 0 2\n")
+                target = self._target()
+                oc.fix_main(self.running, target, self.n)
+                with open(t + "/etc/fstab") as f:
+                    fstab = f.read()
+                self.assertIn("UUID=new-root-uuid / ", fstab)
+                self.assertIn("UUID=new-boot-uuid /boot ", fstab)
+                self.assertIn("UUID=NEW1-ESP1 /boot/efi ", fstab)
+                self.assertIn("UUID=photos-uuid /srv/photos", fstab)
+                self.assertNotIn("sb-root-uuid", fstab)
+                for f in (oc.STAMP, oc.GRUB_CFG, oc.STARTED):
+                    self.assertFalse(os.path.exists(t + f), f)
+            finally:
+                oc.TARGET = old
+
+    def test_command_line(self):
+        for argv in (["--reverse"], ["--to", "X", "--trigger", "manual"],
+                     ["--reverse", "--to", "X", "--overwrite-started"],
+                     ["--reverse", "--to", "X", "--check"]):
+            with self.assertRaises(SystemExit) as c, \
+                    open(os.devnull, "w") as null:
+                err, oc.sys.stderr = oc.sys.stderr, null
+                try:
+                    oc.main(argv)
+                finally:
+                    oc.sys.stderr = err
+            self.assertEqual(c.exception.code, 2, argv)
+
+
+EMPTY_STICK_2 = disk("/dev/sdh", "NEW-STICK", size=115 * GiB)
+OLD_QTS_AT_SDG = disk("/dev/sdg", "OLD-MAIN", pttype="dos", children=[
+    part("/dev/sdg1", 1, "ext4", None, "old-root-uuid")])
+MAIN_STICK_UNMOUNTED = disk("/dev/sdb", "STICK-A", pttype="dos", children=[
+    part("/dev/sdb1", 1, "vfat", "OMVEFI_A", "7E3E-435B", "79577cfa-01"),
+    part("/dev/sdb2", 2, "ext4", "omvboot-a", "boot-uuid", "79577cfa-02")])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -124,8 +124,16 @@ timers. So when the NAS starts from it:
   holds work, and never copies a main disk that is still being repaired.
 - **Pause / resume copies** (one button) does the same by hand, at any time.
 
-Rebuilding the main disk (`os-clone --reverse`) will be a command-line
-step. It is not built yet; the README says what to do until then.
+Rebuilding the main disk is a command-line step, run from the standby:
+`os-clone --reverse --to SERIAL` (and `--to-boot SERIAL` for the stick
+layout). It is not on the web UI: it partitions disks while the system
+runs from its fallback, and the serials typed are the confirmation. It
+writes only to empty disks, never over the old main disk or an earlier
+copy, so a mistyped serial cannot destroy anything. The rebuilt main has
+its own labels (`omv-root`, …) and none of the standby's marks, and gets
+the boot entry `OMV main`, first in the boot order. The standby keeps its
+started mark, so copies pause until the admin, back on the main disk,
+resumes them.
 
 ## Upgrades across OMV majors
 
@@ -139,5 +147,7 @@ step. It is not built yet; the README says what to do until then.
 
 ## Open questions
 
-1. **Rebuilding the main disk** (`os-clone --reverse`) is not built yet.
+1. **Rebuilding the main disk** (`os-clone --reverse`) passes on loop
+   devices in both layouts; a start from a rebuilt disk is not yet tested
+   on a VM or a NAS.
 2. **Translations.** The `.pot` and `.po` files are not generated yet.

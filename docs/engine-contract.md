@@ -38,9 +38,24 @@ tests on a VM.
 | `os-clone --dry-run` | Show what a copy would do; writes nothing (for people, not the plugin) |
 | `os-clone --booted-from-standby` | Exit 0 when running from the standby |
 
-`os-clone --reverse` (rebuild a replaced main disk from the standby) is
-planned, for the command line only; the web UI will never offer it. It is
-not in os-clone yet.
+For people only, never run by the plugin; the web UI does not offer it:
+
+| Command | Meaning |
+|-|-|
+| `os-clone --reverse --to SERIAL [--to-boot SERIAL] [--dry-run]` | Running from the standby: rebuild the main system on the empty disk `--to` (and, split layout, the empty stick `--to-boot`) |
+
+`--reverse` runs only while the system runs from the standby (exit 2
+otherwise). It writes only to disks that are empty: an earlier copy, an
+old system or data is refused (exit 4), as is the running standby. It
+labels the new file systems `omv-root`, `omv-boot`, `OMV_EFI` and
+`omv-swap`, so a rebuilt main disk is never read as a copy. The new main
+gets none of the standby's own files (stamp, banner, GRUB settings, the
+`os_clone=standby` marker, the started mark), GRUB is set up on it, and
+with `NVRAM="yes"` the boot entry `OMV main` is put first in the boot
+order (an `OMV main` entry for another ESP is removed). Its status file
+run has `mode` `reverse` and an empty `trigger`; `last_clone` is
+unchanged. The standby keeps its started mark, so back on the main
+system copies pause until the admin resumes them.
 
 Output goes to stdout and stderr as plain lines. The web UI shows them
 live in the Clone now and Check dialogs, and apt shows them in its log.
@@ -118,7 +133,7 @@ mailed.
 | 1 | failed; the standby may not start until a clone succeeds | apt stops |
 | 2 | usage or settings error | apt stops |
 | 3 | refused: running from the standby disk | (the plugin never calls the tool then) |
-| 4 | refused: the target is mounted, too small or holds something other than an earlier clone; nothing written | apt stops |
+| 4 | refused: the target is mounted, too small or holds something other than an earlier clone (for `--reverse`: is not empty); nothing written | apt stops |
 | 5 | the standby disk is not connected | apt stops |
 | 6 | busy: another run holds the lock | apt stops |
 | 7 | skipped: already cloned in this apt run | apt goes ahead |

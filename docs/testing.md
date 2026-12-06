@@ -58,7 +58,13 @@ that writes a disk or reboots the VM.
    `apt-get install --reinstall nano` goes ahead without a copy. **Pause / resume copies**, then **Clone now** replaces the standby.
 4. **Dead main disk.** Detach the first disk; the VM starts from the
    standby by itself.
-5. **Rebuild.** Not built yet (`os-clone --reverse`); skip.
+5. **Rebuild.** Still running from the standby after step 4, add a new
+   empty disk to the VM. `os-clone --reverse --to <its serial>` refuses
+   the old first disk (wipe it first) and copies to the new one;
+   `efibootmgr` shows *OMV main* first. Restart: the VM runs from the new
+   disk, without the `STANDBY CLONE` banner or `os_clone=standby`; Status
+   says *Paused* (the standby was started); **Pause / resume copies**,
+   then **Clone now** refreshes the standby.
 6. **apt hook.** With *Copy before every update* on, `apt-get install
    --reinstall nano` clones first. Detach the standby: apt stops with the
    message and changes nothing; `STANDBYSYSTEMDISK_SKIP=1 apt-get ...`

@@ -94,13 +94,26 @@ notifications on) until you click **Pause / resume copies**. So a main
 disk you are still repairing is never copied over a standby you worked
 on. Then:
 
-1. Replace or repair the main system disk.
-2. Rebuild it from the standby. This is not automated yet (a command
-   `os-clone --reverse` is planned): restore the main disk from an
-   openmediavault-backup image, or copy the standby back by hand.
-3. Start from the main disk again. When it is ready, click **Pause /
-   resume copies** on the Status page; the next copy refreshes the
-   standby.
+1. Fit a new main system disk (and, with the USB stick layout, a new
+   stick). To reuse the old disk, wipe it first in Storage › Disks:
+   nothing is ever written over a disk that holds something.
+2. While still running from the standby, rebuild the main system on it,
+   as root. Use the serial numbers shown in Storage › Disks; try it with
+   `--dry-run` first:
+
+   ```sh
+   os-clone --reverse --to NEW_DISK_SERIAL --dry-run
+   os-clone --reverse --to NEW_DISK_SERIAL
+   # USB stick layout: name the new stick too
+   os-clone --reverse --to NEW_DISK_SERIAL --to-boot NEW_STICK_SERIAL
+   ```
+
+   This copies the standby, with the work you did on it, to the new disk
+   and makes it start as the main system, with the boot entry **OMV
+   main** first.
+3. Restart. The NAS runs from the new main disk, and copies are paused.
+   When you are happy with it, click **Pause / resume copies** on the
+   Status page; the next copy refreshes the standby.
 
 ## Pausing copies
 

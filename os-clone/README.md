@@ -70,7 +70,20 @@ os-clone --dry-run              what a copy would do; writes nothing
 os-clone --trigger manual       copy now
 os-clone --check                check the standby read-only (exit 8 on problems)
 os-clone --booted-from-standby  exit 0 when running from the standby
+
+# Running from the standby, after the main disk was replaced:
+os-clone --reverse --to SERIAL [--to-boot SERIAL] --dry-run   what it would do
+os-clone --reverse --to SERIAL [--to-boot SERIAL]             rebuild the main system
 ```
+
+`--reverse` copies the running standby to an **empty** disk (with the
+stick layout, an empty disk and an empty stick), named by serial. It
+never writes over a disk holding anything, including the old main disk:
+wipe that first if you mean to reuse it. The new main system gets its
+own labels, no standby marks, GRUB, and the boot entry `OMV main` first
+in the boot order. Restart to run from it; then resume copies (the
+standby was started, so copies pause) and the next copy refreshes the
+standby.
 
 ## Tests
 
@@ -83,6 +96,9 @@ The integration test builds a main system on loop devices, runs os-clone
 inside it, and checks the copy's fstab, resume, grub.cfg, the GRUB
 prefix, EFI files, banner, the refusals (data disk, running disk, missing
 disk, busy, running from the standby) and the hold after an update.
+It then runs from the standby and rebuilds the main system with
+`--reverse` on empty loop disks: the refusals, a dry run, the new main's
+fstab, grub.cfg and files, and that copies from it pause until resumed.
 `OS_CLONE_TEST_SERIALS` gives loop devices a serial for this; it cannot
 change a real disk. It does not start the copy: that needs a VM or the
 reference NAS (docs/testing.md).

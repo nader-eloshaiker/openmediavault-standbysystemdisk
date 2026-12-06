@@ -6,6 +6,7 @@
 #   LAYOUT=split   stick: ESP + /boot; disk: / + swap (the default)
 #   LAYOUT=single  one disk: ESP, / (with /boot), swap
 set -euo pipefail
+trap 'echo "FAIL: line $LINENO: $BASH_COMMAND" >&2' ERR
 LAYOUT=${LAYOUT:-split}
 
 say() { printf '\n=== %s\n' "$*"; }
@@ -30,20 +31,27 @@ truncate -s 3G $W/main-stick.img
 truncate -s 3G $W/sb-stick.img
 truncate -s 4G $W/sb-root.img
 truncate -s 1G $W/other.img
+truncate -s 4G $W/new-root.img
+truncate -s 3G $W/new-stick.img
 ROOT=$(losetup -P -f --show $W/main-root.img)
 STICK=$(losetup -P -f --show $W/main-stick.img)
 SBSTICK=$(losetup -P -f --show $W/sb-stick.img)
 SBROOT=$(losetup -P -f --show $W/sb-root.img)
 OTHER=$(losetup -P -f --show $W/other.img)
+NEWROOT=$(losetup -P -f --show $W/new-root.img)
+NEWSTICK=$(losetup -P -f --show $W/new-stick.img)
 if [ "$LAYOUT" = split ]; then SWAP="${ROOT}p2"; else SWAP="${ROOT}p3"; fi
 cleanup() {
     set +e
+    for l in standby-swap omv-swap; do swapoff "$(blkid -L $l)" 2>/dev/null; done
     swapoff "$SWAP" 2>/dev/null
-    umount -R /m 2>/dev/null
-    for d in $ROOT $STICK $SBSTICK $SBROOT $OTHER; do losetup -d "$d"; done
+    for d in /n /s /c /m; do umount -R $d 2>/dev/null; done
+    for d in $ROOT $STICK $SBSTICK $SBROOT $OTHER $NEWROOT $NEWSTICK; do
+        losetup -d "$d"
+    done
 }
 trap cleanup EXIT
-export OS_CLONE_TEST_SERIALS="$ROOT=M2-ONE,$STICK=STICK-A,$SBSTICK=STICK-B,$SBROOT=M2-TWO,$OTHER=OTHER-1"
+export OS_CLONE_TEST_SERIALS="$ROOT=M2-ONE,$STICK=STICK-A,$SBSTICK=STICK-B,$SBROOT=M2-TWO,$OTHER=OTHER-1,$NEWROOT=NEW-ROOT,$NEWSTICK=NEW-STICK"
 
 uuid() { blkid -s UUID -o value "$1"; }
 mkfs.ext4 -q -L photos "${OTHER}"
@@ -244,5 +252,113 @@ say "Running from the standby is refused"
 echo 'STANDBY_ROOT_SERIAL="M2-ONE"' >> /m/etc/os-clone/os-clone.conf
 expect 3 --trigger timer
 sed -i '$d' /m/etc/os-clone/os-clone.conf
+
+# --- Rebuilding the main system from the standby (--reverse) -------------
+if [ "$LAYOUT" = split ]; then TOBOOT="--to-boot NEW-STICK"; else TOBOOT=; fi
+
+say "--reverse is refused on the main system"
+expect 2 --reverse --to NEW-ROOT $TOBOOT
+
+say "Run from the standby (the main disk has died)"
+swapoff "$SWAP"
+umount -R /m
+mkdir -p /s
+mount "$(blkid -L omv-standby)" /s
+[ "$LAYOUT" = single ] || mount "$(blkid -L omv-standby-boot)" /s/boot
+mount "$(blkid -L STANDBY_EFI)" /s/boot/efi
+swapon "$(blkid -L standby-swap)"
+for d in dev dev/pts proc sys; do mount --bind /$d /s/$d; done
+# What the watcher does on the standby, and work done while running there.
+mkdir -p /s/var/lib/os-clone
+echo 1796000000 > /s/var/lib/os-clone/standby-started
+echo kept > /s/root/made-on-the-standby
+sb() { chroot /s /usr/local/sbin/os-clone "$@"; }
+sbexpect() {  # sbexpect <exit> <args...>
+    local want=$1 rc=0; shift
+    sb "$@" || rc=$?
+    [ "$rc" = "$want" ] || fail "on the standby: os-clone $* exited $rc, expected $want"
+}
+sbexpect 0 --booted-from-standby
+sbexpect 3 --trigger manual
+
+say "--reverse refuses anything but an empty disk"
+sbexpect 4 --reverse --to M2-ONE $TOBOOT        # the old main, still holding it
+sbexpect 4 --reverse --to OTHER-1 $TOBOOT       # data
+sbexpect 4 --reverse --to M2-TWO $TOBOOT        # the running standby
+sbexpect 5 --reverse --to GONE $TOBOOT
+[ "$(blkid -L photos)" = "$OTHER" ] || fail "data disk changed"
+[ "$(blkid -s TYPE -o value "$ROOTFS")" = ext4 ] || fail "old main changed"
+if [ "$LAYOUT" = split ]; then
+    sbexpect 2 --reverse --to NEW-ROOT
+    sbexpect 4 --reverse --to NEW-ROOT --to-boot STICK-A
+else
+    sbexpect 2 --reverse --to NEW-ROOT --to-boot NEW-STICK
+fi
+
+say "--reverse --dry-run writes nothing"
+sbexpect 0 --reverse --to NEW-ROOT $TOBOOT --dry-run
+! blkid -p "$NEWROOT" >/dev/null 2>&1 || fail "dry run wrote"
+[ ! -e "${NEWROOT}p1" ] || fail "dry run partitioned"
+
+say "--reverse rebuilds the main system"
+sbexpect 0 --reverse --to NEW-ROOT $TOBOOT
+python3 -c 'import json; s=json.load(open("/s/var/lib/os-clone/status.json")); print(s); assert s["mode"]=="reverse" and s["result"]=="ok"' \
+    || fail "status after --reverse"
+
+say "The new main system"
+NROOT=$(blkid -L omv-root); NESP=$(blkid -L OMV_EFI)
+[ "$(lsblk -no PKNAME "$NROOT")" = "$(basename "$NEWROOT")" ] || fail "new / not on NEW-ROOT"
+if [ "$LAYOUT" = split ]; then
+    NBOOT=$(blkid -L omv-boot)
+    [ "$(lsblk -no PKNAME "$NBOOT")" = "$(basename "$NEWSTICK")" ] || fail "new /boot not on NEW-STICK"
+    [ "$(lsblk -no PKNAME "$NESP")" = "$(basename "$NEWSTICK")" ] || fail "new ESP not on NEW-STICK"
+else
+    [ "$(lsblk -no PKNAME "$NESP")" = "$(basename "$NEWROOT")" ] || fail "new ESP not on NEW-ROOT"
+    ! blkid -p "$NEWSTICK" >/dev/null 2>&1 || fail "NEW-STICK written"
+fi
+swapoff "$(blkid -L standby-swap)"
+umount -R /s
+mkdir -p /n
+mount "$NROOT" /n
+[ "$LAYOUT" = single ] || mount "$NBOOT" /n/boot
+mount "$NESP" /n/boot/efi
+cat /n/etc/fstab
+grep -q "^UUID=$(uuid "$NROOT") / " /n/etc/fstab || fail "fstab: new /"
+grep -q "^UUID=$(uuid "$NESP") /boot/efi " /n/etc/fstab || fail "fstab: new ESP"
+[ "$LAYOUT" = single ] || grep -q "^UUID=$(uuid "$NBOOT") /boot " /n/etc/fstab || fail "fstab: new /boot"
+for l in omv-standby STANDBY_EFI standby-swap ${BOOTFS:+omv-standby-boot}; do
+    u=$(uuid "$(blkid -L "$l")")
+    if grep -rqs -- "$u" /n/etc/fstab /n/etc/initramfs-tools/conf.d/resume /n/boot/grub/grub.cfg; then
+        fail "the new main still names the standby's $l ($u)"
+    fi
+done
+grep -q "root=UUID=$(uuid "$NROOT")" /n/boot/grub/grub.cfg || fail "grub.cfg does not boot the new /"
+! grep -q 'os_clone=standby' /n/boot/grub/grub.cfg || fail "marker on the new main"
+! grep -q 'OMV standby' /n/boot/grub/grub.cfg || fail "standby menu name on the new main"
+for f in /etc/os-clone/standby-stamp /etc/issue.d/os-clone-standby.issue \
+         /etc/update-motd.d/99-os-clone-standby \
+         /etc/default/grub.d/zz-os-clone-standby.cfg \
+         /var/lib/os-clone/standby-started; do
+    test ! -e "/n$f" || fail "$f on the new main"
+done
+[ "$(cat /n/root/made-on-the-standby)" = kept ] || fail "work on the standby not carried over"
+test -f /n/boot/efi/EFI/BOOT/BOOTX64.EFI || fail "no fallback loader on the new main"
+test -f /n/boot/efi/EFI/debian/grubx64.efi || fail "no grubx64.efi on the new main"
+test -f /n/boot/vmlinuz-6.12.0-test-amd64 || fail "kernel not on the new main"
+
+say "From the new main: copies pause, then resume refreshes the standby"
+swapon "$(blkid -L omv-swap)"
+for d in dev dev/pts proc sys; do mount --bind /$d /n/$d; done
+nm() { chroot /n /usr/local/sbin/os-clone "$@"; }
+rc=0; nm --booted-from-standby || rc=$?
+[ "$rc" = 1 ] || fail "the new main reads as the standby (exit $rc)"
+rc=0; nm --trigger timer || rc=$?
+[ "$rc" = 10 ] || fail "the started standby was not left alone (exit $rc)"
+nm --trigger manual --overwrite-started || fail "copy from the new main"
+mount -o ro "$(blkid -L omv-standby)" /c
+grep -qx "from=NEW-ROOT" /c/etc/os-clone/standby-stamp || fail "standby not copied from the new main"
+if [ "$LAYOUT" = split ]; then want=NEW-STICK; else want=; fi
+grep -qx "from_boot=$want" /c/etc/os-clone/standby-stamp || fail "stamp: from_boot after reverse"
+umount /c
 
 say "ALL PASSED"
