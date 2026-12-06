@@ -1,9 +1,9 @@
 # GitHub Pages site for openmediavault-standbysystemdisk, built from docs/ on main.
 title: openmediavault-standbysystemdisk
 description: >-
-  Free OpenMediaVault plugin that keeps a startable copy of the system disk
-  on a second disk, kept up to date once changes have settled. If the
-  system disk dies or an update breaks something, start from the copy.
+  Free OpenMediaVault plugin: a second, ready-to-boot copy of the system
+  disk. If the disk dies, the NAS starts from the copy. If a change breaks
+  something, you can start the last good system instead.
 url: https://nader-eloshaiker.github.io
 baseurl: /openmediavault-standbysystemdisk
 lang: en
