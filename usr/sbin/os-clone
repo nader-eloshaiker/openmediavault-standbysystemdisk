@@ -347,8 +347,9 @@ def forget_fingerprint():
 def track_changes(saved, digest, areas, now, write=True):
     """Note when the system last changed since the last good copy.
     Returns {"fingerprint", "since", "areas"}, or None when it is the
-    same as the copy."""
-    if saved and saved["digest"] == digest:
+    same as the copy, or when no copy saved a fingerprint yet (the next
+    run copies then anyway)."""
+    if not saved or saved["digest"] == digest:
         if write and os.path.exists(CHANGES):
             os.remove(CHANGES)
         return None
@@ -356,7 +357,7 @@ def track_changes(saved, digest, areas, now, write=True):
     if old and old.get("fingerprint") == digest and old.get("since"):
         return old
     changed = sorted(k for k in areas
-                     if not saved or saved.get("areas", {}).get(k) != areas[k])
+                     if saved.get("areas", {}).get(k) != areas[k])
     new = {"fingerprint": digest, "since": now, "areas": changed}
     if write:
         write_json_file(CHANGES, new)
@@ -388,7 +389,8 @@ def note_changes(s):
         digest, areas = fingerprint(s, read_excludes(s["excludes"]))
         ch = track_changes(read_fingerprint(), digest, areas,
                            int(time.time()))
-        say("no changes since the last copy" if ch is None else
+        say("nothing waiting: no change since the last copy, or no copy "
+            "made by this version yet" if ch is None else
             "changed since %s: %s" % (
                 time.strftime("%Y-%m-%d %H:%M",
                               time.localtime(int(ch["since"]))),

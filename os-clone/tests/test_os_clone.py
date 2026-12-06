@@ -577,6 +577,13 @@ class TestSettledCopies(unittest.TestCase):
 
     # -- tracking changes --------------------------------------------------
 
+    def test_nothing_waits_before_the_first_fingerprint(self):
+        self.write("etc/openmediavault/config.xml", "<config>x")
+        self.assertIsNone(self.track(2000))
+        self.assertFalse(os.path.exists(oc.CHANGES))
+        self.assertEqual(oc.plan(self.s, "timer", {"root": "copy"}, None,
+                                 None, 2000), "copy")
+
     def test_no_change_since_the_copy(self):
         self.save()
         self.assertIsNone(self.track(2000))
