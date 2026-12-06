@@ -58,7 +58,9 @@ that writes a disk or reboots the VM.
    `apt-get install --reinstall nano` goes ahead without a copy. **Pause / resume copies**, then **Clone now** replaces the standby.
 4. **Dead main disk.** Detach the first disk; the VM starts from the
    standby by itself.
-5. **Rebuild.** Still running from the standby after step 4, add a new
+5. **Rebuild.** (Passed in a VM on 2026-12-06, one-disk layout: a
+   Debian 13 cloud image, whose fstab names partitions by `PARTUUID=`.)
+   Still running from the standby after step 4, add a new
    empty disk to the VM. `os-clone --reverse --to <its serial>` refuses
    the old first disk (wipe it first) and copies to the new one;
    `efibootmgr` shows *OMV main* first. Restart: the VM runs from the new

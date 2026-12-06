@@ -148,6 +148,10 @@ resumes them.
 ## Open questions
 
 1. **Rebuilding the main disk** (`os-clone --reverse`) passes on loop
-   devices in both layouts; a start from a rebuilt disk is not yet tested
-   on a VM or a NAS.
+   devices in both layouts, and in a UEFI VM (OVMF) with the one-disk
+   layout on 2026-12-06: the main disk removed, the firmware started the
+   standby, `--reverse` rebuilt the main system on an empty disk, the VM
+   started from it through *OMV main*, copies paused, and after a resume
+   the standby was refreshed. Not yet tested: the stick layout on real
+   hardware.
 2. **Translations.** The `.pot` and `.po` files are not generated yet.
