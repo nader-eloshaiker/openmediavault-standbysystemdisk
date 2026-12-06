@@ -51,6 +51,7 @@ workbench) configures it.
 | `debian/` | packaging; units `standbysystemdisk-clone.{service,timer}` and `standbysystemdisk-watch.{service,timer}` |
 | `docs/` | `design.md` (decisions), `engine-contract.md` (os-clone), `testing.md` (VM plan) |
 | `tools/upstream-release.sh` | builds the release branch for the omv-extras fork (MAINTAINING.md) |
+| `tools/github-settings.sh`, `tools/ruleset-*.json` | branch protection and merge settings, applied when the repository goes public |
 | `tools/nas-deploy.sh`, `tools/fake-os-clone` | test installs on a NAS or VM |
 
 Repositories: this one is `nader-eloshaiker/openmediavault-standbysystemdisk`;

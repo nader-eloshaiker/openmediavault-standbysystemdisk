@@ -23,6 +23,22 @@ repository on every `gh` command: `--repo nader-eloshaiker/openmediavault-standb
 for this one, `--repo OpenMediaVault-Plugin-Developers/openmediavault-standbysystemdisk`
 for the fork.
 
+## Going public
+
+GitHub allows rulesets (branch protection) and auto-merge on a private
+repository only with GitHub Pro. Until the owner makes this repository
+public, `main` is not protected: still work through pull requests. Right
+after making it public (owner's OK), run:
+
+```sh
+tools/github-settings.sh
+```
+
+It applies the merge settings and the two rulesets in `tools/` (the same
+as omv-spindown-plugin's). Then make the website repository public and
+turn on its GitHub Pages (Settings › Pages: branch `main`, folder `/`),
+and add it to Search Console (the site carries the verification file).
+
 ## Day to day
 
 1. Branch from `main`, commit, push the branch and open a pull request
