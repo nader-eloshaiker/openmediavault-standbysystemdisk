@@ -44,5 +44,10 @@ openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
     The copy lock is root's alone, so no other user can block copies or
     apt. The Disks tab shows what a device reports about itself as plain
     text.
+  * Scheduled copies and copies before updates write only to a standby
+    that holds the key left by the last Clone now, because any USB
+    device can report the standby's serial number. So the first copy to
+    a new standby is always a Clone now; until then the Status page
+    shows Waiting for Clone now, and apt goes ahead without a copy.
 
  -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Mon, 07 Dec 2026 13:30:00 +1100
