@@ -214,6 +214,11 @@ The plugin relies on these and does not check them again:
 - Disks are identified by serial number. No automatic run while booted
   from the standby. Refuses a target that is mounted, too small, or holds
   anything other than a previous clone. One run per apt transaction.
+- The standby is mounted only under `/run/os-clone`, which only root may
+  enter (mode 0700; a symlink or another owner there stops the run), and
+  every disk is mounted `nosuid,nodev`. A read-write mount of a partition
+  that is still held open (for example after an earlier lazy unmount)
+  stops with exit 1 and asks for a restart; nothing is written to it.
 
 The plugin adds its own checks before offering a disk or starting a run
 (see [design.md](design.md)). It never relies on them instead of
