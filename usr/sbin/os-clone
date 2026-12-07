@@ -1473,6 +1473,109 @@ def check(s, st):
         "cloned_at", "?")
 
 
+def main_and_standby(s, st):
+    """On the main system: (nodes, main, standby parts or None, the
+    standby's ESP disk or None). The standby is None when it is not set
+    up, not connected or holds no copy; running from it is refused."""
+    try:
+        nodes, main, boot_disk, root_disk, states = discover(s, st)
+    except Stop as e:
+        if e.code == E_STANDBY:
+            raise
+        nodes = lsblk()
+        mounts = {mp: mount_source(mp) for mp in ("/", "/boot", "/boot/efi")}
+        main = layout(nodes, mounts, active_swaps(),
+                      read_fstab("/etc/fstab"))
+        return nodes, main, None, None
+    if any(v != "copy" for v in states.values()):
+        return nodes, main, None, None
+    standby, esp_disk = standby_parts(nodes, main, boot_disk, root_disk)
+    return nodes, main, standby, esp_disk
+
+
+def boot_order(s, st, repair):
+    """On the main system: the firmware must try the main system first
+    and, with NVRAM="yes", the standby right after it. Some firmware
+    moves or rewrites the main entry while its disk is missing (a start
+    from the standby), so the next start stops or starts the standby.
+    Check, and with repair put it right."""
+    nodes, main, standby, sb_esp_disk = main_and_standby(s, st)
+    esp = main["esp"]
+    esp_disk = nodes[esp["disk"]]
+    info = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
+    order, entries = info["order"], info["entries"]
+    mains = [n for n in order if n in entries and
+             entry_points_at(entries[n][1], esp_disk, esp)]
+    sbs = []
+    if standby and s["nvram"]:
+        sbs = [n for n in order if n in entries and
+               entries[n][0] == s["label"] and entry_points_at(
+                   entries[n][1], nodes[sb_esp_disk["name"]], standby["esp"])]
+    problems = []
+    if not mains:
+        problems.append("no entry in the firmware's boot order starts this "
+                        "system")
+    elif order[0] != mains[0]:
+        problems.append("the entry that starts this system, Boot%s %r, is "
+                        "not first in the boot order" % (
+                            mains[0], entries[mains[0]][0]))
+    if standby and s["nvram"]:
+        if not sbs:
+            problems.append("no entry %r for the standby in the boot order"
+                            % s["label"])
+        elif mains and order[:2] != [mains[0], sbs[0]]:
+            problems.append("the standby's entry Boot%s is not right after "
+                            "the main system's" % sbs[0])
+    for p in problems:
+        say("Problem: " + p)
+    if not problems:
+        return 0, "The firmware starts this system first%s" % (
+            ", then the standby" if sbs else "")
+    if not repair:
+        raise Stop(E_CHECK, problems[0])
+    if mains:
+        first = mains[0]
+    else:
+        warnings, first = ensure_main_entry(esp_disk, esp)
+        if not first:
+            raise Stop(E_FAIL, warnings[0])
+    second = sbs[0] if sbs else None
+    if standby and s["nvram"] and not second:
+        warnings, second = ensure_entry(s, nodes[sb_esp_disk["name"]],
+                                        standby["esp"])
+        for w in warnings:
+            say("Warning: " + w)
+    order = parse_efibootmgr(run(["efibootmgr", "-v"],
+                                 capture=True).stdout)["order"]
+    head = [first] + ([second] if second else [])
+    run(["efibootmgr", "-q", "-o",
+         ",".join(head + [x for x in order if x not in head])])
+    return 0, "Repaired the boot order: Boot%s first%s" % (
+        first, ", then the standby (Boot%s)" % second if second else "")
+
+
+def standby_started(s, st):
+    """On the main system: whether the standby was started since the last
+    copy, from its mark, read with the standby mounted read-only."""
+    nodes, main, standby, _ = main_and_standby(s, st)
+    if not standby:
+        return 0, "no standby copy to look at"
+    if os.path.ismount(TARGET):
+        raise Stop(E_BUSY, "%s is already mounted" % TARGET)
+    m = Mounts()
+    try:
+        m.mount(["-o", "ro", standby["root"]["name"]], TARGET)
+        started = started_since_copy(TARGET)
+    finally:
+        m.release()
+    if started is None:
+        return 0, "the standby was not started since the last copy"
+    print(started)
+    raise Stop(E_STARTED, "the standby was started%s since the last copy"
+               % (time.strftime(" on %Y-%m-%d %H:%M",
+                                time.localtime(started)) if started else ""))
+
+
 def hold_dpkg_lock(st):
     """Never copy a half-upgraded system: hold dpkg's front-end lock for
     the whole copy (apt holds it already when it runs the hook)."""
@@ -1650,6 +1753,12 @@ def main(argv):
     g.add_argument("--reverse", action="store_true",
                    help="running from the standby: rebuild the main system "
                    "on the empty disk --to (and stick --to-boot)")
+    g.add_argument("--boot-order", action="store_true",
+                   help="on the main system: put its firmware boot entry "
+                   "first and the standby's second (--dry-run: only check)")
+    g.add_argument("--standby-started", action="store_true",
+                   help="on the main system: exit 10 if the standby was "
+                   "started since the last copy; writes nothing")
     g.add_argument("--version", action="version", version=VERSION)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--overwrite-started", action="store_true",
@@ -1662,9 +1771,11 @@ def main(argv):
                     "new main /boot and ESP")
     a = ap.parse_args(argv)
     if not (a.trigger or a.check or a.apt_hook or a.booted_from_standby
-            or a.dry_run or a.reverse or a.note_changes):
+            or a.dry_run or a.reverse or a.note_changes or a.boot_order
+            or a.standby_started):
         ap.error("give --trigger, --check, --dry-run, --apt-hook, "
-                 "--booted-from-standby, --note-changes or --reverse")
+                 "--booted-from-standby, --note-changes, --reverse, "
+                 "--boot-order or --standby-started")
     if a.reverse and not a.to:
         ap.error("--reverse needs --to SERIAL: the empty disk to rebuild "
                  "the main system on")
@@ -1690,6 +1801,24 @@ def main(argv):
         except Stop as e:
             say(e.message)
             return e.code
+    if a.boot_order or a.standby_started:
+        # Quick looks and a boot order fix: no status, but never while
+        # another run uses the disks or the boot entries.
+        try:
+            lockf = open(LOCK, "a")
+            try:
+                fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Stop(E_BUSY, "another os-clone run is in progress")
+            s = settings(read_conf())
+            if a.boot_order:
+                code, msg = boot_order(s, {}, repair=not a.dry_run)
+            else:
+                code, msg = standby_started(s, {})
+        except Stop as e:
+            code, msg = e.code, e.message
+        say(msg)
+        return code
     if a.dry_run and not (a.trigger or a.reverse):
         a.trigger = "manual"
 

@@ -59,6 +59,8 @@ ENGINE_STATUS = "/var/lib/os-clone/status.json"
 ENGINE_LOCK = "/run/os-clone.lock"
 WATCH_STATE = "/var/lib/openmediavault-standbysystemdisk/watch.json"
 PAUSE_STATE = "/var/lib/openmediavault-standbysystemdisk/pause.json"
+# The last check of the firmware boot order (os-clone --boot-order --dry-run).
+BOOT_STATE = "/var/lib/openmediavault-standbysystemdisk/boot-order.json"
 # Written on the standby while it runs; os-clone refuses to overwrite a
 # standby that has it (exit 10) unless told to.
 ENGINE_STARTED = "/var/lib/os-clone/standby-started"
@@ -691,6 +693,8 @@ def status(devices=None, config=None, now=None, cmdline=None):
         "staledays": config["staledays"],
         "bootentry": config.get("bootentry", True),
         "boot_order": read_boot_order(),
+        "boot_problem": "" if on_standby or not config.get("bootentry", True)
+        else str((read_json(BOOT_STATE, {}) or {}).get("problem") or ""),
         "paused": paused["paused"],
         "pause_reason": paused["reason"],
         "paused_since": paused["since"] or None,
@@ -741,7 +745,7 @@ def booted_from_standby(devices=None, config=None, cmdline=None):
 
 # --- Running the engine -------------------------------------------------
 
-def engine_args(mode, trigger, overwrite=False):
+def engine_args(mode, trigger="manual", overwrite=False):
     """The engine's command line for a mode (docs/engine-contract.md)."""
     if mode == "clone":
         return [engine_path(), "--trigger", trigger] + (
@@ -750,6 +754,12 @@ def engine_args(mode, trigger, overwrite=False):
         return [engine_path(), "--check"]
     if mode == "note":
         return [engine_path(), "--note-changes"]
+    if mode == "bootcheck":
+        return [engine_path(), "--boot-order", "--dry-run"]
+    if mode == "bootrepair":
+        return [engine_path(), "--boot-order"]
+    if mode == "started":
+        return [engine_path(), "--standby-started"]
     raise ValueError(mode)
 
 
@@ -799,6 +809,55 @@ def rebuild(to, to_boot="", dry_run=False, devices=None, config=None,
     except OSError as e:
         print("Cannot run %s: %s" % (engine_path(), e), file=sys.stderr)
         return EXIT_FAILED
+
+
+def check_boot_order(now=None):
+    """Ask the engine whether the firmware starts the main system first
+    (and the standby second); keep the answer for the Status page.
+    Returns the problem, "" if none, or None when it could not tell."""
+    try:
+        p = subprocess.run(engine_args("bootcheck"), capture_output=True,
+                           text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode not in (EXIT_OK, EXIT_CHECK_PROBLEMS):
+        return None
+    lines = [l.strip() for l in p.stdout.splitlines() if l.strip()]
+    problem = ""
+    if p.returncode == EXIT_CHECK_PROBLEMS:
+        found = [l[len("Problem: "):] for l in lines
+                 if l.startswith("Problem: ")]
+        problem = found[0] if found else (lines[-1] if lines else "?")
+    write_json(BOOT_STATE, {"problem": problem,
+                            "checked": int(time.time()) if now is None
+                            else now})
+    return problem
+
+
+def repair_boot_order():
+    """Put the main system's boot entry first and the standby's second;
+    the engine's output goes to stdout. Its exit status."""
+    code = subprocess.call(engine_args("bootrepair"))
+    check_boot_order()
+    return code
+
+
+def standby_was_started():
+    """On the main system: (answered, started). started is when the
+    standby was started since the last copy (epoch, 0 if unknown), or
+    None. answered is False when the engine could not look (busy, error).
+    The engine mounts the standby read-only."""
+    try:
+        p = subprocess.run(engine_args("started"), capture_output=True,
+                           text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return False, None
+    if p.returncode == EXIT_OK:
+        return True, None
+    if p.returncode != EXIT_STANDBY_STARTED:
+        return False, None
+    first = (p.stdout.split() or ["0"])[0]
+    return True, int(first) if first.isdigit() else 0
 
 
 def note_changes():
@@ -943,9 +1002,22 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
         except OSError as e:
             print("Cannot mark the standby as started: %s" % e,
                   file=sys.stderr)
-    elif config["enable"] and config.get("copywhen", "settled") == "settled" \
-            and engine_installed():
-        note_changes()
+    elif engine_installed():
+        if config["enable"] and config.get("copywhen", "settled") == "settled":
+            note_changes()
+        bid = boot_id()
+        seen = read_json(WATCH_STATE, {}) or {}
+        if bid and seen.get("started_checked") != bid:
+            # Back from the standby: pause now, not at the next copy.
+            answered, started = (True, None) if st["paused"] \
+                else standby_was_started()
+            if started is not None:
+                pause("started", now=started or now)
+            if answered:
+                seen["started_checked"] = bid
+                write_json(WATCH_STATE, seen)
+        if config.get("bootentry", True):
+            check_boot_order(now)
         st = status(devices, config, now)
     if not config["notify"]:
         return sent
@@ -1058,6 +1130,8 @@ def main(argv=None):
     p.add_argument("mode", choices=["clone", "check"])
     p.add_argument("--trigger", choices=["manual", "timer", "apt"],
                    default="manual")
+    p = sub.add_parser("boot-order")
+    p.add_argument("--repair", action="store_true")
     p = sub.add_parser("rebuild")
     p.add_argument("--to", required=True)
     p.add_argument("--to-boot", default="")
@@ -1098,6 +1172,13 @@ def main(argv=None):
         return 0
     if args.command == "booted-from-standby":
         return 0 if booted_from_standby() else 1
+    if args.command == "boot-order":
+        if args.repair:
+            return repair_boot_order()
+        problem = check_boot_order()
+        print(problem or ("The firmware boot order is right." if problem == ""
+                          else "Could not check the boot order."))
+        return EXIT_OK if problem == "" else EXIT_CHECK_PROBLEMS
     if args.command == "rebuild":
         return rebuild(args.to.strip(), args.to_boot.strip(), args.dry_run)
     if args.command == "pause":

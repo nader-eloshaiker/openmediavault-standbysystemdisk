@@ -42,7 +42,7 @@ workbench) configures it.
 
 | Path | What |
 |-|-|
-| `usr/sbin/omv-standbysystemdisk` | the helper (`status`, `disks`, `run`, `rebuild`, `may-run-scheduled`, `apt-hook`, `watch`, `booted-from-standby`, `pause`, `resume`) |
+| `usr/sbin/omv-standbysystemdisk` | the helper (`status`, `disks`, `run`, `rebuild`, `boot-order`, `may-run-scheduled`, `apt-hook`, `watch`, `booted-from-standby`, `pause`, `resume`) |
 | `tests/test_standbysystemdisk.py` | unit tests with fake lsblk trees and a fake engine |
 | `usr/sbin/os-clone` | the engine: makes, checks and marks the copy; single layout (one disk) and split layout (stick + disk) |
 | `os-clone/` | the engine's notes and tests; `make -C os-clone integration` copies on loop devices in Docker, both layouts |

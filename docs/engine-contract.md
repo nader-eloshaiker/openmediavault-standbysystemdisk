@@ -41,6 +41,9 @@ tests on a VM.
 | `os-clone --dry-run` | Show what a copy would do; writes nothing (for people, not the plugin) |
 | `os-clone --booted-from-standby` | Exit 0 when running from the standby |
 | `os-clone --note-changes` | Hourly, from the watcher: update `changes.json`; writes no disk, never copies. Exit 6 when a run holds the lock |
+| `os-clone --boot-order --dry-run` | Hourly, from the watcher (with `NVRAM="yes"`): on the main system, exit 0 when the firmware boot order starts the main system first and the standby second, else exit 8 with `Problem: ...` lines. Writes nothing |
+| `os-clone --boot-order` | Repair boot order on the Status page: put the main system's entry first (create it if the firmware lost it) and the standby's second |
+| `os-clone --standby-started` | Once per start, from the watcher: mount the standby read-only; exit 10 and print the Unix time (0 if unknown) when it was started since the last copy, else exit 0. Writes nothing; exit 6 when a run holds the lock |
 
 For people only, never run by the plugin; the web UI does not offer it:
 

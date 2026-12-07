@@ -52,6 +52,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		$this->registerMethod("pause");
 		$this->registerMethod("resume");
 		$this->registerMethod("togglePause");
+		$this->registerMethod("repairBootOrder");
 		$this->registerMethod("getRebuild");
 		$this->registerMethod("rebuild");
 	}
@@ -266,6 +267,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			"canresume" => !empty($st['can_resume']),
 			"canclone" => !empty($st['can_clone']),
 			"cancheck" => !empty($st['can_check']),
+			"canrepairboot" => "" !== ($st['boot_problem'] ?? ""),
 		];
 	}
 
@@ -301,6 +303,11 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		if (in_array($state, ["failed", "stale", "missing"])) {
 			$lines[] = gettext(
 				"The last copy failed, the standby disk is missing, or the copy is out of date: the standby may not hold a recent, startable system. See Last run below.");
+		}
+		if ("" !== ($st['boot_problem'] ?? "")) {
+			$lines[] = sprintf(gettext(
+				"The firmware boot order is wrong: %s. The NAS may start the standby, or not start at all, next time. This happens when the firmware could not find the main system's disk or stick for a while, for example after a start from the standby. Click Repair boot order: it puts the main system first and the standby second."),
+				$st['boot_problem']);
 		}
 		$zone = $this->zoneMismatchText();
 		if ("" !== $zone) {
@@ -482,6 +489,34 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			throw new \OMV\Exception($this->stateText($st));
 		}
 		return $this->runInBackground("check");
+	}
+
+	/**
+	 * Repair boot order (background task): the main system's firmware
+	 * boot entry first, the standby's second.
+	 */
+	public function repairBootOrder($params, $context)
+	{
+		$this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+		$st = $this->helper(["status", "--json"]);
+		if (!empty($st['booted_from_standby'])) {
+			throw new \OMV\Exception(gettext(
+				"This NAS is running from the standby disk. Repair the boot order once it runs from the main system again."));
+		}
+		return $this->execBgProc(function($bgStatusFilename, $bgOutputFilename) {
+			$cmd = new \OMV\System\Process(self::HELPER, "boot-order",
+				"--repair");
+			$cmd->setRedirect2to1();
+			$exitStatus = $this->exec($cmd, $output, $bgOutputFilename);
+			if (0 !== $exitStatus) {
+				throw new \OMV\Exception(gettext(
+					"The boot order could not be repaired; see the output above. It can also be set in the firmware setup (the BIOS): the entry \"OMV main\" first, then \"OMV standby\"."));
+			}
+			file_put_contents($bgOutputFilename, "\n" . gettext(
+				"Done. The firmware starts the main system first, and the standby if it cannot.") .
+				"\n", FILE_APPEND);
+			return $output;
+		});
 	}
 
 	/**

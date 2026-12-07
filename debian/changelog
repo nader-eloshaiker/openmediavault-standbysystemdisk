@@ -20,11 +20,14 @@ openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
     standby, and a new one needs its serial number typed.
   * The first copy adds the firmware boot entry OMV standby, after the
     main system, so the firmware falls back to it. Settings can turn this
-    off; the Status page shows the firmware boot order.
-  * Copies pause by themselves when the standby has been started, so a
-    standby that holds work, or a main disk still being repaired, is
-    never copied over without asking. Pause / resume copies on the
-    Status page.
+    off; the Status page shows the firmware boot order. Every hour the
+    plugin checks that the main system comes first and the standby
+    second; some firmware changes the order while a disk is missing, and
+    Repair boot order on the Status page puts it right.
+  * Copies pause by themselves when the standby has been started (seen
+    within minutes of the return to the main system), so a standby that
+    holds work, or a main disk still being repaired, is never copied
+    over without asking. Pause / resume copies on the Status page.
   * Rebuild: when the main disk has died, rebuild the main system from
     the standby on a new, empty disk (and stick), on the Rebuild tab or
     with os-clone --reverse. Only empty disks are offered, the plan can

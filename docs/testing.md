@@ -139,3 +139,22 @@ that owns the qnap plugin before a reboot.
 If the first M.2 dies, stick A still starts but cannot find `/`: choose
 *OMV standby* in the firmware's boot menu. If stick A dies, the firmware
 moves on to *OMV standby* by itself.
+
+**Stick A removed (2026-12-07, passed with a finding).** With stick A
+pulled, the AMI firmware started *OMV standby* by itself: STANDBY banner,
+pools online, containers up. Meanwhile it rewrote *OMV main* to a
+`VenHw(...)` placeholder and moved it last. With stick A back (stick B
+out) the firmware put a legacy `BBS` Kingston entry first and did not
+start until *OMV main* was set as Boot Option #1 in the firmware setup.
+Back on the main system, the first copy paused (the standby had been
+started). Since then the watcher looks for the standby's started mark at
+each start, so the pause shows at once, and checks the boot order hourly;
+**Repair boot order** on the Status page puts *OMV main* first and
+*OMV standby* second.
+
+6. After a start from the standby, back on the main system: within
+   2 minutes the Status page says copies are PAUSED (standby started).
+7. Move *OMV standby* first (`efibootmgr -o`), run
+   `systemctl start standbysystemdisk-watch.service`: the Status page
+   warns about the boot order; **Repair boot order** puts *OMV main*
+   first again.

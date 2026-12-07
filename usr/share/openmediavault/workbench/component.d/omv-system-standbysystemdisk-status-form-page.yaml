@@ -119,6 +119,9 @@ data:
       - type: hidden
         name: cancheck
         value: false
+      - type: hidden
+        name: canrepairboot
+        value: false
     buttons:
       - text: _("Clone now")
         class: omv-background-color-pair-primary
@@ -168,3 +171,21 @@ data:
               request:
                 service: StandbySystemDisk
                 method: check
+      - text: _("Repair boot order")
+        class: omv-background-color-pair-warning
+        enabledConstraint:
+          operator: truthy
+          arg0:
+            prop: canrepairboot
+        confirmationDialogConfig:
+          template: confirmation
+          message: _("Change the firmware boot order so that it tries the main system first, then the standby? Only the order of the entries changes, unless the main system's entry is missing; then it is created again. Nothing on the disks changes.")
+        execute:
+          type: taskDialog
+          taskDialog:
+            config:
+              title: _("Repairing the firmware boot order ...")
+              startOnInit: true
+              request:
+                service: StandbySystemDisk
+                method: repairBootOrder

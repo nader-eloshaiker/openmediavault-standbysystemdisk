@@ -88,7 +88,7 @@ class Temp(unittest.TestCase):
         for name in ("CONFIG", "ENGINE_STATUS", "ENGINE_LOCK", "WATCH_STATE",
                      "OMV_DEFAULTS", "BOOT_ID", "CMDLINE", "PAUSE_STATE",
                      "ENGINE_STARTED", "ENGINE_STAMP", "ENGINE_CHANGES",
-                     "ENGINE_REBUILT"):
+                     "ENGINE_REBUILT", "BOOT_STATE"):
             self.patch(name, os.path.join(self.tmp, name.lower()))
         self.patch("EFI_DIR", self.tmp)  # exists: UEFI
         self.patch("next_scheduled_run", lambda: None)
@@ -121,9 +121,17 @@ class Temp(unittest.TestCase):
     def fake_engine(self, code=0):
         """An engine that records its arguments and exits with code."""
         with open(self.engine, "w") as f:
-            f.write("#!/bin/sh\necho \"$@\" > %s/args\nexit %d\n" %
-                    (self.tmp, code))
+            f.write("#!/bin/sh\necho \"$@\" > %s/args\n"
+                    "echo \"$@\" >> %s/calls\nexit %d\n" %
+                    (self.tmp, self.tmp, code))
         os.chmod(self.engine, 0o755)
+
+    def engine_calls(self):
+        try:
+            with open(os.path.join(self.tmp, "calls")) as f:
+                return [l.split() for l in f.read().splitlines()]
+        except FileNotFoundError:
+            return []
 
     def engine_args_seen(self):
         with open(os.path.join(self.tmp, "args")) as f:
@@ -550,17 +558,76 @@ class TestWatch(Temp):
                         finished=self.NOW - 3600)
         self.assertEqual(self.watch(), [])
 
+    def scripted_engine(self, boot=(0, ""), started=(0, "")):
+        """An engine that answers --boot-order and --standby-started."""
+        with open(self.engine, "w") as f:
+            f.write('#!/bin/sh\necho "$@" >> %s/calls\n'
+                    'case "$*" in\n'
+                    '  *--boot-order*) printf "%%s" "%s"; exit %d;;\n'
+                    '  *--standby-started*) printf "%%s" "%s"; exit %d;;\n'
+                    'esac\nexit 0\n' % (self.tmp, boot[1], boot[0],
+                                          started[1], started[0]))
+        os.chmod(self.engine, 0o755)
+        with open(ssd.BOOT_ID, "w") as f:
+            f.write("boot-1\n")
+
+    def test_boot_order_problem_shown(self):
+        self.put_status(result="ok", last_clone=self.NOW - 3600,
+                        finished=self.NOW - 3600)
+        self.scripted_engine(boot=(ssd.EXIT_CHECK_PROBLEMS,
+                                   "Problem: the entry is not first\n"
+                                   "the entry is not first\n"))
+        self.watch()
+        self.assertIn(["--boot-order", "--dry-run"], self.engine_calls())
+        st = ssd.status(self.devices, config(), self.NOW)
+        self.assertEqual(st["boot_problem"], "the entry is not first")
+        self.scripted_engine()
+        self.watch()
+        st = ssd.status(self.devices, config(), self.NOW)
+        self.assertEqual(st["boot_problem"], "")
+
+    def test_boot_order_not_checked_when_entries_are_off(self):
+        self.scripted_engine()
+        self.watch(bootentry=False)
+        self.assertNotIn(["--boot-order", "--dry-run"], self.engine_calls())
+
+    def test_back_from_standby_pauses_at_once(self):
+        self.put_status(result="ok", last_clone=self.NOW - 3600,
+                        finished=self.NOW - 3600)
+        self.scripted_engine(started=(ssd.EXIT_STANDBY_STARTED, "1999990000\n"))
+        self.watch()
+        p = ssd.read_pause()
+        self.assertTrue(p["paused"])
+        self.assertEqual(p["reason"], "started")
+        self.assertEqual(p["since"], 1999990000)
+        ssd.resume()
+        self.watch(now=self.NOW + 3600)    # once per start of the system
+        self.assertEqual(self.engine_calls().count(["--standby-started"]), 1)
+        self.assertFalse(ssd.read_pause()["paused"])
+
+    def test_standby_look_retried_when_busy(self):
+        self.scripted_engine(started=(ssd.EXIT_BUSY, ""))
+        self.watch()
+        self.watch(now=self.NOW + 3600)
+        self.assertEqual(self.engine_calls().count(["--standby-started"]), 2)
+        self.assertFalse(ssd.read_pause()["paused"])
+
+    def test_not_started_no_pause(self):
+        self.scripted_engine()
+        self.watch()
+        self.assertFalse(ssd.read_pause()["paused"])
+
     def test_notes_changes_hourly(self):
         self.put_status(result="ok", last_clone=self.NOW - 3600,
                         finished=self.NOW - 3600)
         self.watch()
-        self.assertEqual(self.engine_args_seen(), ["--note-changes"])
+        self.assertIn(["--note-changes"], self.engine_calls())
 
     def test_no_note_with_every_time(self):
         self.put_status(result="ok", last_clone=self.NOW - 3600,
                         finished=self.NOW - 3600)
         self.watch(copywhen="always")
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, "args")))
+        self.assertNotIn(["--note-changes"], self.engine_calls())
 
     def test_stale_mail_says_changes_have_not_settled(self):
         bodies = []

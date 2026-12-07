@@ -148,6 +148,12 @@ shows them as *Boot Option #1: OMV main* and *#2: OMV standby*.
   a copy only adds the entry when it is missing. Rebuilding the main
   disk adds **OMV main** once, first in the order.
 - **Seeing it:** the Status page shows the firmware boot order.
+- **Repairing it:** every hour the plugin checks that the main system
+  comes first and the standby second. Some firmware moves or rewrites
+  the main system's entry while its disk is missing, for example while
+  the NAS runs from the standby. Then it may start the standby again,
+  or not start at all. The Status page warns, and **Repair boot order**
+  puts the entries back in order.
 - **Turning it off:** Settings › Advanced › *Add a boot entry for the
   standby*. Then nothing is written to the firmware, and you set the
   boot order yourself in the firmware setup. An entry that was already
@@ -159,6 +165,15 @@ boot loader from the stick. If the stick dies, the NAS starts the
 standby by itself. If only the system disk dies and its stick still
 works, the start stops with Linux unable to find `/`: choose **OMV
 standby** in the firmware's boot menu.
+
+Tested on the reference NAS: with the main boot stick pulled, the
+firmware started **OMV standby** by itself. With the stick back, the
+firmware had put a legacy USB entry first and did not start at all
+until **OMV main** was put first again in the firmware setup (Boot tab).
+If that happens: in the firmware setup, set *Boot Option #1* to
+**OMV main** and *#2* to **OMV standby**, or choose **OMV main** under
+*Save & Exit › Boot Override*. Once the NAS runs, **Repair boot order**
+fixes the rest.
 
 ## When the NAS starts from the standby
 

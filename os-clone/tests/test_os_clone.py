@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _loader = importlib.machinery.SourceFileLoader(
@@ -412,6 +413,113 @@ class TestBootEntries(unittest.TestCase):
         self.assertEqual(oc.new_order(["0003", "0005"], None, "0003"),
                          ["0005", "0003"])
         self.assertEqual(oc.new_order(["0003"], None, "0003"), ["0003"])
+
+
+class FakeFirmware:
+    """efibootmgr -v and -o against a boot order kept in memory."""
+    PATHS = {"A": "HD(1,MBR,0xa040a7ed,0x800,0x100000)/File(\\EFI\\debian\\grubx64.efi)",
+             "B": "HD(1,MBR,0x314b8645,0x800,0x100000)/File(\\EFI\\debian\\grubx64.efi)",
+             "gone": "VenHw(99e275e7-75a0-4b37-a2e6-c5385e6c00cb)",
+             "legacy": "BBS(HD,,0x0)0000424f"}
+
+    def __init__(self, order, entries):
+        self.order, self.entries, self.calls = order, entries, []
+
+    def run(self, cmd, capture=False, **kw):
+        self.calls.append(cmd)
+        if "-o" in cmd:
+            self.order = cmd[cmd.index("-o") + 1].split(",")
+        text = "BootCurrent: 0005\nBootOrder: %s\n" % ",".join(self.order)
+        for n, (label, where) in self.entries.items():
+            text += "Boot%s* %s\t%s\n" % (n, label, self.PATHS[where])
+        return unittest.mock.Mock(stdout=text, returncode=0)
+
+
+class TestBootOrder(unittest.TestCase):
+    S = {"nvram": True, "label": "OMV standby"}
+    NODES = {"sdk": {"name": "sdk", "ptuuid": "a040a7ed"},
+             "sdi": {"name": "sdi", "ptuuid": "314b8645"}}
+    ENTRIES = {"0005": ("OMV main", "A"), "0003": ("OMV standby", "B"),
+               "0006": ("KingstonDataTraveler 3.0PMAP", "legacy"),
+               "0001": ("USB DISK MODULE PMAP", "legacy")}
+
+    def go(self, order, entries=None, repair=False, standby=True):
+        fw = FakeFirmware(order, dict(entries or self.ENTRIES))
+        main = {"esp": {"disk": "sdk", "partuuid": ""}}
+        found = (self.NODES, main, {"esp": {"partuuid": ""}} if standby
+                 else None, self.NODES["sdi"] if standby else None)
+        with unittest.mock.patch.object(oc, "main_and_standby",
+                                        return_value=found), \
+                unittest.mock.patch.object(oc, "run", fw.run), \
+                unittest.mock.patch.object(oc, "say"):
+            try:
+                result = oc.boot_order(self.S, {}, repair)
+            except oc.Stop as e:
+                result = (e.code, e.message)
+        return result, fw
+
+    def test_right_order(self):
+        (code, msg), fw = self.go(["0005", "0003", "0006", "0001"])
+        self.assertEqual(code, 0)
+        self.assertIn("then the standby", msg)
+        self.assertFalse(any("-o" in c for c in fw.calls))
+
+    def test_main_moved_last_while_missing(self):
+        order = ["0003", "0006", "0001", "0005"]
+        (code, msg), fw = self.go(order)
+        self.assertEqual(code, oc.E_CHECK)
+        self.assertIn("not first", msg)
+        self.assertEqual(fw.order, order)               # only checked
+        (code, msg), fw = self.go(order, repair=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(fw.order, ["0005", "0003", "0006", "0001"])
+
+    def test_legacy_entry_put_first(self):
+        (code, _), fw = self.go(["0006", "0005", "0003", "0001"], repair=True)
+        self.assertEqual(fw.order, ["0005", "0003", "0006", "0001"])
+
+    def test_standby_not_second(self):
+        (code, msg), _ = self.go(["0005", "0006", "0003"])
+        self.assertEqual(code, oc.E_CHECK)
+        self.assertIn("right after", msg)
+
+    def test_main_entry_rewritten_by_firmware(self):
+        entries = dict(self.ENTRIES, **{"0005": ("OMV main", "gone")})
+
+        def make(esp_disk, esp):
+            fw.entries["0007"] = ("OMV main", "A")
+            return [], "0007"
+        fw = None
+        with unittest.mock.patch.object(oc, "ensure_main_entry",
+                                        side_effect=lambda d, e: make(d, e)):
+            (code, msg), fw0 = self.go(["0003", "0006", "0005"], entries)
+            self.assertEqual(code, oc.E_CHECK)
+            self.assertIn("no entry", msg)
+            fw = FakeFirmware(["0003", "0006", "0005"], dict(entries))
+            main = {"esp": {"disk": "sdk", "partuuid": ""}}
+            with unittest.mock.patch.object(
+                    oc, "main_and_standby",
+                    return_value=(self.NODES, main, {"esp": {}},
+                                  self.NODES["sdi"])), \
+                    unittest.mock.patch.object(oc, "run", fw.run), \
+                    unittest.mock.patch.object(oc, "say"):
+                code, msg = oc.boot_order(self.S, {}, True)
+        self.assertEqual(code, 0)
+        self.assertEqual(fw.order[:2], ["0007", "0003"])
+
+    def test_no_standby_only_main_checked(self):
+        (code, msg), _ = self.go(["0005", "0006"], standby=False)
+        self.assertEqual(code, 0)
+        self.assertNotIn("standby", msg)
+
+    def test_nvram_off_leaves_standby_alone(self):
+        old = self.S
+        self.S = dict(old, nvram=False)
+        try:
+            (code, _), _ = self.go(["0005", "0006", "0003"])
+        finally:
+            self.S = old
+        self.assertEqual(code, 0)
 
 
 class TestSettings(unittest.TestCase):
