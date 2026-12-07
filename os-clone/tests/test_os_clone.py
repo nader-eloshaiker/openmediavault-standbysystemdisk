@@ -277,6 +277,11 @@ class TestIdentity(unittest.TestCase):
         self.assertEqual(oc.replace_ids("RESUME=UUID=swap-uuid\n", idmap),
                          "RESUME=UUID=sb-swap-uuid\n")
 
+    def test_resume_option(self):
+        self.assertEqual(oc.resume_option({"swap": {"uuid": "sb-swap"}}),
+                         "resume=UUID=sb-swap")
+        self.assertEqual(oc.resume_option({"swap": None}), "noresume")
+
     def test_verify_copy(self):
         with tempfile.TemporaryDirectory() as t:
             old = oc.TARGET
@@ -298,6 +303,12 @@ class TestIdentity(unittest.TestCase):
                 self.assertTrue(oc.verify_copy(self.m, self.sb, bad, fstab))
                 nomark = good.replace(" os_clone=standby", "")
                 self.assertTrue(oc.verify_copy(self.m, self.sb, nomark, fstab))
+                if (self.m.get("swap") or {}).get("uuid"):
+                    oldswap = good.replace(
+                        "os_clone=standby", "os_clone=standby resume=UUID=%s"
+                        % self.m["swap"]["uuid"])
+                    self.assertTrue(any("swap" in p for p in oc.verify_copy(
+                        self.m, self.sb, oldswap, fstab)))
             finally:
                 oc.TARGET = old
 

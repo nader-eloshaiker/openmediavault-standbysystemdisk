@@ -193,6 +193,8 @@ grep -q "root=UUID=$(blkid -s UUID -o value "$(blkid -L omv-standby)")" /c/boot/
 grep -q "search .*$SBBOOT_UUID" /c/boot/grub/grub.cfg \
     || fail "grub.cfg does not search the standby /boot"
 grep -q 'os_clone=standby' /c/boot/grub/grub.cfg || fail "no marker"
+grep -Eq "resume=UUID=$(blkid -s UUID -o value "$(blkid -L standby-swap)" 2>/dev/null)|noresume" /c/boot/grub/grub.cfg \
+    || fail "grub.cfg does not set the standby's own resume swap"
 grep -q 'OMV standby' /c/boot/grub/grub.cfg || fail "no menu name"
 if [ "$LAYOUT" = split ]; then PREFIX=msdos2; else PREFIX=gpt3; fi
 grep -a -q "$PREFIX" /c/boot/efi/EFI/debian/grubx64.efi || fail "grubx64.efi does not look in ($PREFIX)/grub"

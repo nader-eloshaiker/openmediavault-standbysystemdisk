@@ -160,3 +160,13 @@ each start and after each copy;
    each start): the Status page
    warns about the boot order; **Repair boot order** puts *OMV main*
    first again.
+
+**Resume swap after the rebuild (2026-12-07, fixed).** Each start of the
+rebuilt main system waited about 30 s ("Gave up waiting for
+suspend/resume device", with many `mdadm: No arrays found` lines): the
+rebuild had rewritten `conf.d/resume` to the new swap but kept the old
+initramfs, which named the old one. `--reverse` now rebuilds the
+initramfs, and a copy puts `resume=UUID=<standby swap>` on the standby's
+kernel command line (its initramfs is the main system's). After
+`update-initramfs -u -k all` on the reference NAS, the kernel phase went
+from 45.7 s to 12.5 s.

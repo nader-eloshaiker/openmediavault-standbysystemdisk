@@ -34,6 +34,7 @@ Exit statuses and the status file follow docs/engine-contract.md.
 
 import argparse
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -1036,8 +1037,17 @@ def fix_copy(main, standby, nodes, when):
     write_file(t + GRUB_CFG,
                "# Written by os-clone on the standby copy only.\n"
                "GRUB_DISTRIBUTOR=\"OMV standby\"\n"
-               "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT %s\"\n"
-               % MARKER)
+               "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT %s %s\"\n"
+               % (MARKER, resume_option(standby)))
+
+
+def resume_option(standby):
+    """The copy's initramfs is the main system's, made for the main swap:
+    started from the standby it would wait half a minute for a swap that
+    is not there. The kernel command line overrides it."""
+    swap = standby.get("swap") or {}
+    return "resume=UUID=%s" % swap["uuid"] if swap.get("uuid") \
+        else "noresume"
 
 
 def fix_main(running, target, nodes, started=None):
@@ -1069,11 +1079,17 @@ def ensure_uuid_links(standby):
                                        "/dev/disk/by-uuid"), link)
 
 
-def install_grub(mounts, standby):
+def install_grub(mounts, standby, initramfs=False):
+    """GRUB on the copy; with initramfs, first rebuild its initramfs from
+    its own settings (a rebuilt main system: its resume swap is new)."""
     ensure_uuid_links(standby)
     for src in ("/dev", "/dev/pts", "/proc", "/sys", "/run/udev"):
         if os.path.isdir(src):
             mounts.mount(["--bind", src], TARGET + src)
+    if initramfs and os.path.exists(TARGET + "/usr/sbin/update-initramfs") \
+            and glob.glob(TARGET + "/boot/initrd.img-*"):
+        say("Rebuilding the initramfs on the new main system")
+        chroot(["update-initramfs", "-u", "-k", "all"])
     chroot(["grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi",
             "--bootloader-id=debian", "--force-extra-removable", "--no-nvram"])
     chroot(["update-grub"])
@@ -1096,6 +1112,10 @@ def verify_copy(main, standby, grub_cfg, fstab_text, as_standby=True):
             problems.append("grub.cfg on the copy still names the %s %s"
                             % ("main" if as_standby else "standby",
                                "/" if key == "root" else "/boot"))
+    swap = (main.get("swap") or {}).get("uuid")
+    if as_standby and swap and id_pattern(swap).search(grub_cfg):
+        problems.append("grub.cfg on the copy still names the main swap "
+                        "(the standby would wait for it at each start)")
     if as_standby and MARKER not in grub_cfg:
         problems.append("grub.cfg on the copy lacks the %s marker" % MARKER)
     if not as_standby and MARKER in grub_cfg:
@@ -1683,7 +1703,7 @@ def reverse(s, st, to_root, to_boot, dry_run):
         say("Pointing the new main system at its own disks")
         fix_main(running, target, nodes, started_since_copy(""))
         say("Setting up GRUB on the new main system")
-        grub_cfg = install_grub(m, target)
+        grub_cfg = install_grub(m, target, initramfs=True)
         with open(TARGET + "/etc/fstab") as f:
             problems = verify_copy(running, target, grub_cfg, f.read(),
                                    as_standby=False)
