@@ -853,6 +853,12 @@ class TestReverse(unittest.TestCase):
         self.assertEqual(oc.first_in_order(["0003", "0000", "0007"], "0007"),
                          ["0007", "0003", "0000"])
         self.assertEqual(oc.first_in_order([], "0007"), ["0007"])
+        # A rebuild: the standby it runs from goes second.
+        self.assertEqual(oc.first_in_order(
+            ["0000", "0001", "0009", "0004"], "000A", "0009"),
+            ["000A", "0009", "0000", "0001", "0004"])
+        self.assertEqual(oc.first_in_order(["0003", "0007"], "0007", "0007"),
+                         ["0007", "0003"])
 
     def _target(self):
         return {"root": {"name": "/dev/sdf2", "uuid": "new-root-uuid"},

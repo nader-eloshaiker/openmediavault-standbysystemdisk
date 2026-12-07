@@ -170,3 +170,15 @@ initramfs, and a copy puts `resume=UUID=<standby swap>` on the standby's
 kernel command line (its initramfs is the main system's). After
 `update-initramfs -u -k all` on the reference NAS, the kernel phase went
 from 45.7 s to 12.5 s.
+
+**VM, one-disk layout (2026-12-07, passed).** A Debian 13 cloud image
+with `cloud-initramfs-growroot` removed and a 1 GiB swap partition added,
+with `RESUME=` set, like an OMV install. The copy's `grub.cfg` has
+`resume=UUID=<standby swap>`. Started with the main disk detached: the
+firmware fell back to *OMV standby*, kernel phase 2.3 s; without the
+option (control) 33.9 s. `--reverse` onto an empty disk rebuilt the
+initramfs (it names the new swap) and set the boot order to *OMV main*,
+then *OMV standby*; the rebuilt system started in 2.4 s and
+`os-clone --boot-order --dry-run` found the order right. Before that
+fix, a rebuild left *OMV standby* fourth, and the Status page would
+have warned until **Repair boot order**.

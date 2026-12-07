@@ -1157,14 +1157,18 @@ def ensure_entry(s, esp_disk, esp):
     return [], new[0]
 
 
-def first_in_order(order, new):
-    """Put new first in the boot order."""
-    return [new] + [x for x in order if x != new]
+def first_in_order(order, new, then=None):
+    """Put new first in the boot order, and then (if given) second."""
+    head = [new] + ([then] if then and then != new else [])
+    return head + [x for x in order if x not in head]
 
 
-def ensure_main_entry(esp_disk, esp):
+def ensure_main_entry(esp_disk, esp, then_label=None, then_disk=None,
+                      then_esp=None):
     """Boot entry MAIN_ENTRY for a rebuilt main system, first in the boot
-    order. Entries of that name for another ESP (an earlier rebuild) go."""
+    order; second, the entry then_label for then_esp (the standby, which
+    a rebuild runs from) if there is one. Entries of MAIN_ENTRY's name for
+    another ESP (an earlier rebuild) go."""
     info = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
     for n, (label, path) in sorted(info["entries"].items()):
         if label == MAIN_ENTRY and not entry_points_at(path, esp_disk, esp):
@@ -1181,8 +1185,13 @@ def ensure_main_entry(esp_disk, esp):
                 if label == MAIN_ENTRY]
     if len(mine) != 1:
         return ["could not find the boot entry %r" % MAIN_ENTRY], None
+    then = None
+    if then_label and then_esp:
+        then = next((n for n in info["order"] if n in info["entries"] and
+                     info["entries"][n][0] == then_label and entry_points_at(
+                         info["entries"][n][1], then_disk, then_esp)), None)
     run(["efibootmgr", "-q", "-o",
-         ",".join(first_in_order(info["order"], mine[0]))])
+         ",".join(first_in_order(info["order"], mine[0], then))])
     return [], mine[0]
 
 
@@ -1719,8 +1728,9 @@ def reverse(s, st, to_root, to_boot, dry_run):
     warnings = []
     if s["nvram"]:
         try:
-            warnings, entry = ensure_main_entry(nodes[esp_disk["name"]],
-                                                target["esp"])
+            warnings, entry = ensure_main_entry(
+                nodes[esp_disk["name"]], target["esp"], s["label"],
+                nodes[running["esp"]["disk"]], running["esp"])
         except Stop as e:       # the copy itself is good
             warnings, entry = ["boot entry: " + e.message], None
         if entry:
