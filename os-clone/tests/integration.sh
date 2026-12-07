@@ -171,6 +171,7 @@ python3 -c 'import json,sys; s=json.load(open("/m/var/lib/os-clone/status.json")
 say "Clone now leaves the standby's key; the main system keeps its digest"
 KEYFILE=/var/lib/os-clone/standby-key
 DIGEST=/m/var/lib/os-clone/standby-key.sha256
+mkdir -p /c
 mount -o ro "$(blkid -L omv-standby)" /c
 KEY=$(cat /c$KEYFILE)
 [[ "$KEY" =~ ^[0-9a-f]{64}$ ]] || fail "no key on the standby"
