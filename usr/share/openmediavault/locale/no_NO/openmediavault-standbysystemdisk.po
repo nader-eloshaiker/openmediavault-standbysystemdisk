@@ -1,0 +1,881 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the openmediavault-standbysystemdisk package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+# 
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: openmediavault-standbysystemdisk\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-07 12:18+0000\n"
+"PO-Revision-Date: 2026-12-07 12:20+0000\n"
+"Language-Team: Norwegian (https://app.transifex.com/openmediavault-plugin-developers/teams/1854/no/)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: no\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "%d days ago"
+msgstr ""
+
+msgid "%d hours ago"
+msgstr ""
+
+msgid ""
+"'%s' is not a folder path such as /var/cache/example. Write one full path "
+"per line."
+msgstr ""
+
+msgid "(USB: the NAS may not start from it by itself)"
+msgstr ""
+
+msgid "(paused: running from the standby disk)"
+msgstr ""
+
+msgid ", %s copied"
+msgstr ""
+
+msgid ", and before every update"
+msgstr ""
+
+msgid ""
+"/boot is a separate partition, but not on one stick or disk together with "
+"the EFI system partition."
+msgstr ""
+
+msgid "1 day"
+msgstr ""
+
+msgid "1 month"
+msgstr ""
+
+msgid "1 week"
+msgstr ""
+
+msgid ""
+"1. Fit a new, empty disk and a new, empty USB stick. To reuse the old ones, "
+"wipe them first in Storage › Disks. Only empty devices are listed below."
+msgstr ""
+
+msgid ""
+"1. Fit a new, empty disk. To reuse the old one, wipe it first in Storage › "
+"Disks. Only empty disks are listed below."
+msgstr ""
+
+msgid "2 days"
+msgstr ""
+
+msgid "2 weeks"
+msgstr ""
+
+msgid ""
+"2. Choose the disk and the stick, and type their serial numbers to confirm. "
+"Everything on them is erased."
+msgstr ""
+
+msgid ""
+"2. Choose the disk, and type its serial number to confirm. Everything on it "
+"is erased."
+msgstr ""
+
+msgid "3 days"
+msgstr ""
+
+msgid ""
+"3. Click Show what it does to see the plan, then Rebuild. The running "
+"system, with everything done on it since it started, is copied to the new "
+"disk, which becomes the main system and first in the firmware's boot order. "
+"This takes a few minutes; the NAS keeps working."
+msgstr ""
+
+msgid ""
+"4. Restart the NAS. It starts from the new main system. Copies stay paused, "
+"so this standby keeps what it has, until you click Pause / resume copies on "
+"the Status page."
+msgstr ""
+
+msgid "5 days"
+msgstr ""
+
+msgid "; a change is copied once the system has stayed the same for %d days"
+msgstr ""
+
+msgid "; nothing has changed since (checked %s)"
+msgstr ""
+
+msgid ""
+"A second disk keeps a copy of the system disk that can start the NAS. If the"
+" system disk dies, the NAS starts from the copy by itself. If an update "
+"breaks something, choose <b>OMV standby</b> in the boot menu to start the "
+"copy from before the update. Your data disks are never copied or touched."
+msgstr ""
+
+msgid "A standby device is NOT CONNECTED"
+msgstr ""
+
+msgid "Add a boot entry for the standby"
+msgstr ""
+
+msgid "Advanced"
+msgstr ""
+
+msgid "Another copy is already running. Try again when it has finished."
+msgstr ""
+
+msgid "At"
+msgstr ""
+
+msgid ""
+"Automatic copies are skipped for this long after a copy made before an "
+"update, so that if the update causes a problem that shows later, the standby"
+" still holds the system from before it. Copy now always runs."
+msgstr ""
+
+msgid ""
+"Before packages are installed or updated, the standby is brought up to date "
+"first, so it holds the system as it was before the update. With changes "
+"copied once settled, an unsettled change is not copied then, and the standby"
+" keeps the last settled system, which is from before the update too. If a "
+"copy is made and fails, the update does not go ahead; turn this off to "
+"update anyway."
+msgstr ""
+
+msgid "Cannot read the state of the standby system disk."
+msgstr ""
+
+msgid "Capacity"
+msgstr ""
+
+msgid ""
+"Change the firmware boot order so that it tries the main system first, then "
+"the standby? Only the order of the entries changes, unless the main system's"
+" entry is missing; then it is created again. Nothing on the disks changes."
+msgstr ""
+
+msgid ""
+"Changed %s (%s). Copied once nothing more changes until %s; Clone now copies"
+" at once."
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Checking the standby disk ..."
+msgstr ""
+
+msgid "Choose a disk ..."
+msgstr ""
+
+msgid "Choose a stick or disk ..."
+msgstr ""
+
+msgid "Choose an empty disk ..."
+msgstr ""
+
+msgid ""
+"Choose an empty disk for the main system. Only empty disks can be used."
+msgstr ""
+
+msgid "Choose an empty stick ..."
+msgstr ""
+
+msgid ""
+"Choose an empty stick for the main system's boot files. Only empty devices "
+"can be used."
+msgstr ""
+
+msgid "Choose the disk that holds the standby copy."
+msgstr ""
+
+msgid "Choose the stick that holds the standby's boot files."
+msgstr ""
+
+msgid "Clone"
+msgstr ""
+
+msgid "Clone now"
+msgstr ""
+
+msgid "Connection"
+msgstr ""
+
+msgid ""
+"Copies are PAUSED: the standby was started since the last copy, so it was "
+"left alone instead of being copied over. It may hold work done while running"
+" from it. Click Pause / resume copies when the main system is ready to be "
+"copied again; the next copy replaces the standby."
+msgstr ""
+
+msgid "Copies are made"
+msgstr ""
+
+msgid ""
+"Copies are paused: no nightly copy and no copy before updates, so the "
+"standby keeps the copy it has. Click Pause / resume copies to turn them back"
+" on."
+msgstr ""
+
+msgid ""
+"Copies cannot be paused or resumed now (not set up, turned off, or running "
+"from the standby)."
+msgstr ""
+
+msgid ""
+"Copies follow the system's clock, so saving System > Date & Time would move "
+"the time of the nightly copy. Set it to the system's time zone."
+msgstr ""
+
+msgid "Copy automatically"
+msgstr ""
+
+msgid "Copy before every update"
+msgstr ""
+
+msgid "Copy changes"
+msgstr ""
+
+msgid ""
+"Copy the running system onto the standby disk now? The standby's previous "
+"copy is replaced. This takes a few minutes; the NAS keeps working meanwhile."
+msgstr ""
+
+msgid "Copying now ..."
+msgstr ""
+
+msgid "Copying the system to the standby disk ..."
+msgstr ""
+
+msgid "Disk"
+msgstr ""
+
+msgid "Disks"
+msgstr ""
+
+msgid ""
+"Done. Restart the NAS to run from the new main system. Copies stay paused "
+"until you click Pause / resume copies on the Status page."
+msgstr ""
+
+msgid ""
+"Done. The firmware starts the main system first, and the standby if it "
+"cannot."
+msgstr ""
+
+msgid "Done. The standby disk looks complete and bootable."
+msgstr ""
+
+msgid "Done. The standby disk now holds a copy of the system."
+msgstr ""
+
+msgid ""
+"Each new change starts the count again. Until then the standby keeps the "
+"last settled system, which also stays the system from before an update."
+msgstr ""
+
+msgid "Empty; can be the standby boot stick (too small for the system)"
+msgstr ""
+
+msgid "Empty; can be the standby disk or boot stick"
+msgstr ""
+
+msgid "Empty; can be used"
+msgstr ""
+
+msgid ""
+"Erase the disk {{ rebuildserial }}{% if split %} and the stick {{ "
+"rebuildbootserial }}{% endif %} and make them the main system? Everything on"
+" them is lost. The running system is copied to them and becomes first in the"
+" firmware's boot order. The standby itself is not changed."
+msgstr ""
+
+msgid "Every Sunday"
+msgstr ""
+
+msgid "Every Sunday at %s"
+msgstr ""
+
+msgid "Every day"
+msgstr ""
+
+msgid "Every day at %s"
+msgstr ""
+
+msgid ""
+"Every disk in the NAS, and whether it can hold the standby copy. Only an "
+"empty disk or one with an earlier standby copy can; disks with data, RAID or"
+" pool members and file systems OpenMediaVault uses are never offered."
+msgstr ""
+
+msgid "Every time"
+msgstr ""
+
+msgid ""
+"Everything on %s (%s) will be erased at the first clone. Type its serial "
+"number %s to confirm."
+msgstr ""
+
+msgid ""
+"Everything on %s (%s) will be erased. Type its serial number %s to confirm."
+msgstr ""
+
+msgid ""
+"Everything on the chosen disk is erased at the first copy. Type its serial "
+"number exactly as shown above."
+msgstr ""
+
+msgid ""
+"Everything on the chosen stick is erased at the first copy. Type its serial "
+"number exactly as shown above."
+msgstr ""
+
+msgid "FAILED"
+msgstr ""
+
+msgid "Firmware boot order"
+msgstr ""
+
+msgid "Folders not to copy"
+msgstr ""
+
+msgid "Holds a file system that OpenMediaVault uses"
+msgstr ""
+
+msgid "Holds an earlier standby boot stick, which this system does not use"
+msgstr ""
+
+msgid "Holds an earlier standby boot stick; can be used"
+msgstr ""
+
+msgid "Holds an earlier standby copy; can be used"
+msgstr ""
+
+msgid "Holds other data"
+msgstr ""
+
+msgid ""
+"Holds other data. If it is not needed, wipe it in Storage › Disks first."
+msgstr ""
+
+msgid ""
+"Holds the copy of the system. Only empty disks and disks with an earlier "
+"standby copy are listed. The Disks tab shows why other disks are not."
+msgstr ""
+
+msgid "In use: mounted at %s"
+msgstr ""
+
+msgid "Keep a bootable standby copy of the system disk."
+msgstr ""
+
+msgid "Keep a standby copy of the system disk"
+msgstr ""
+
+msgid "Keep the copy from before an update for"
+msgstr ""
+
+msgid "Last good copy"
+msgstr ""
+
+msgid "Last run"
+msgstr ""
+
+msgid ""
+"Left alone: the standby was started since the last copy and may hold work. "
+"Copies are paused; click Pause / resume copies to replace it."
+msgstr ""
+
+msgid "Local time, by the system's clock (System > Date & Time)."
+msgstr ""
+
+msgid "Main disk"
+msgstr ""
+
+msgid "Message"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "NOT COPIED: the standby was not recognised"
+msgstr ""
+
+msgid ""
+"NOTHING WAS COPIED: the last automatic copy found a device with the "
+"standby's serial number that does not hold the key the last Clone now left "
+"on the standby. It may be another device that reports the same serial "
+"number. If you put in a new standby disk, check that the standby shown below"
+" (model, serial number, size) is that disk, then click Clone now. If you did"
+" not change the standby, do NOT click Clone now: it writes the whole system,"
+" with its passwords and keys, to the device. Find out what is connected to "
+"the NAS first."
+msgstr ""
+
+msgid "Needs attention"
+msgstr ""
+
+msgid "Never"
+msgstr ""
+
+msgid "New main boot stick"
+msgstr ""
+
+msgid "New main system disk"
+msgstr ""
+
+msgid "Next scheduled copy"
+msgstr ""
+
+msgid "No OMV standby entry yet: the next copy adds it."
+msgstr ""
+
+msgid ""
+"No OMV standby entry: adding it is turned off in Settings, so the NAS starts"
+" the standby only when you choose it in the firmware."
+msgstr ""
+
+msgid "No serial number, so it cannot be recognised reliably"
+msgstr ""
+
+msgid "No, only before updates and by hand"
+msgstr ""
+
+msgid "No, the next automatic copy replaces it"
+msgstr ""
+
+msgid "None yet"
+msgstr ""
+
+msgid "Not chosen yet: see Settings"
+msgstr ""
+
+msgid "Not possible on this system"
+msgstr ""
+
+msgid "Not scheduled"
+msgstr ""
+
+msgid "Not set up: choose a standby disk in Settings"
+msgstr ""
+
+msgid ""
+"Nothing to do now: the NAS is running from its main system disk.\n"
+"\n"
+"This page is for after the main system disk has failed and the NAS has started from the standby. It then copies the running system onto a new, empty disk, which becomes the main system again."
+msgstr ""
+
+msgid ""
+"Nothing was written. Type the serial numbers and click Rebuild to do it."
+msgstr ""
+
+msgid "OK"
+msgstr ""
+
+msgid ""
+"Once settled copies a change (packages, settings, boot files, files in /opt,"
+" /home, /root, /srv or /usr/local) only after the system has stayed the same"
+" for the time below, at the scheduled time or before an update. A change "
+"that breaks something is then not copied before you notice. Logs and caches "
+"do not count. Clone now copies at once. Every time copies at every scheduled"
+" time and before every update."
+msgstr ""
+
+msgid "Once they have settled (recommended)"
+msgstr ""
+
+msgid "Only when started by hand"
+msgstr ""
+
+msgid ""
+"Optional. One full folder path per line, for large folders on the system "
+"disk that the standby does not need, such as caches. Data disks are never "
+"copied, so they need no entry here."
+msgstr ""
+
+msgid "Out of date: the last good copy is older than %d days"
+msgstr ""
+
+msgid "Part of a RAID, LVM, ZFS pool or encrypted volume"
+msgstr ""
+
+msgid "Pause / resume copies"
+msgstr ""
+
+msgid ""
+"Pause copies if they run, or resume them if they are paused? While paused "
+"there is no nightly copy and no copy before updates. After a resume, the "
+"next copy replaces what is on the standby, including anything done while the"
+" NAS ran from it."
+msgstr ""
+
+msgid "Paused since %s"
+msgstr ""
+
+msgid "Rebuild"
+msgstr ""
+
+msgid "Rebuild of the main disk"
+msgstr ""
+
+msgid "Rebuild the main system"
+msgstr ""
+
+msgid "Rebuilding the main system ..."
+msgstr ""
+
+msgid "Refused: the NAS is running from the standby disk."
+msgstr ""
+
+msgid ""
+"Refused: the standby disk is in use, too small, or holds something other "
+"than an earlier copy. Nothing was written."
+msgstr ""
+
+msgid "Repair boot order"
+msgstr ""
+
+msgid "Repairing the firmware boot order ..."
+msgstr ""
+
+msgid "Running from"
+msgstr ""
+
+msgid "Running from the STANDBY disk"
+msgstr ""
+
+msgid "STANDBY disk"
+msgstr ""
+
+msgid "Saved. Click Apply to put the new settings to use."
+msgstr ""
+
+msgid ""
+"Scheduled copies and copies before updates write only to a standby that "
+"Clone now has copied to, and this one has none yet: it is new, or the plugin"
+" was updated. Until then they copy nothing. Check that the standby shown "
+"below (model, serial number, size) is the disk you chose, then click Clone "
+"now."
+msgstr ""
+
+msgid "Serial %s (not connected)"
+msgstr ""
+
+msgid "Serial %s: NOT CONNECTED"
+msgstr ""
+
+msgid "Serial number"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Settled means unchanged for"
+msgstr ""
+
+msgid "Show what it does"
+msgstr ""
+
+msgid ""
+"Shown on this page and the dashboard, and mailed when notifications are on "
+"(System › Notification › Events)."
+msgstr ""
+
+msgid ""
+"Shows how old the standby copy of the system disk is, and which disk the NAS"
+" is running from."
+msgstr ""
+
+msgid "Standby boot stick"
+msgstr ""
+
+msgid "Standby copy"
+msgstr ""
+
+msgid "Standby disk"
+msgstr ""
+
+msgid "Standby system disk"
+msgstr ""
+
+msgid ""
+"Standby system disk (failed or out-of-date copies, start from the standby)"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid ""
+"That %s cannot hold this part of the standby copy. See the Disks tab for "
+"why."
+msgstr ""
+
+msgid ""
+"The NAS is running from its main system disk, so there is nothing to "
+"rebuild."
+msgstr ""
+
+msgid ""
+"The NAS is running from the STANDBY disk. While it does, there is no "
+"standby: if this disk fails too, the NAS does not start. Rebuild the main "
+"system as soon as you can."
+msgstr ""
+
+msgid "The STANDBY disk (the copy)"
+msgstr ""
+
+msgid ""
+"The boot order could not be repaired; see the output above. It can also be "
+"set in the firmware setup (the BIOS): the entry \"OMV main\" first, then "
+"\"OMV standby\"."
+msgstr ""
+
+msgid "The check FAILED (exit status %d); see the output above."
+msgstr ""
+
+msgid ""
+"The check found problems; see the output above. Click Clone now to make a "
+"fresh copy."
+msgstr ""
+
+msgid "The chosen standby boot stick is not connected."
+msgstr ""
+
+msgid "The chosen standby disk is not connected."
+msgstr ""
+
+msgid ""
+"The clone FAILED (exit status %d); see the output above. The standby may not"
+" start until a clone succeeds."
+msgstr ""
+
+msgid ""
+"The clone tool %s is not installed yet, so no copy can be made. The settings"
+" can be saved already."
+msgstr ""
+
+msgid "The clone tool %s is not installed, so no copy can be made."
+msgstr ""
+
+msgid ""
+"The clone tool does not support how this system is installed, or rsync is "
+"older than 3.5.0. See the output above. Nothing was written."
+msgstr ""
+
+msgid "The clone tool is not installed"
+msgstr ""
+
+msgid "The disk and the stick must be two different devices."
+msgstr ""
+
+msgid ""
+"The firmware boot order is wrong: %s. The NAS may start the standby, or not "
+"start at all, next time. This happens when the firmware could not find the "
+"main system's disk or stick for a while, for example after a start from the "
+"standby. Click Repair boot order: it puts the main system first and the "
+"standby second."
+msgstr ""
+
+msgid ""
+"The first copy adds the entry OMV standby to the firmware's boot order, "
+"right after the main system, so the NAS starts the standby by itself when "
+"the main system's boot disk is missing. It is written once to the "
+"motherboard's firmware settings, not to a disk; the Status page shows the "
+"boot order. Turn this off to set the boot order yourself in the firmware "
+"setup. An entry that was already added stays until you remove it there."
+msgstr ""
+
+msgid ""
+"The last copy failed, the standby disk is missing, or the copy is out of "
+"date: the standby may not hold a recent, startable system. See Last run "
+"below."
+msgstr ""
+
+msgid "The last run FAILED"
+msgstr ""
+
+msgid "The main system (not running now)"
+msgstr ""
+
+msgid "The main system disk: %s"
+msgstr ""
+
+msgid ""
+"The order in which the firmware tries to start the NAS. If the first entry "
+"cannot start, it tries the next."
+msgstr ""
+
+msgid ""
+"The rebuild FAILED (exit status %d); see the output above. The NAS keeps "
+"running from the standby; the new disk may hold a half-made copy, which a "
+"new rebuild replaces once the disk is wiped."
+msgstr ""
+
+msgid "The running system disk"
+msgstr ""
+
+msgid "The standby boot stick"
+msgstr ""
+
+msgid "The standby disk"
+msgstr ""
+
+msgid ""
+"The standby disk and the standby boot stick must be two different devices."
+msgstr ""
+
+msgid "The standby disk is not connected."
+msgstr ""
+
+msgid "The system runs on %s, but System > Date & Time is set to %s."
+msgstr ""
+
+msgid ""
+"This NAS is running from the STANDBY disk, not from the main system disk: "
+"either the main disk failed or the standby was chosen in the boot menu. "
+"Nothing is copied while it runs from here, so the standby is never "
+"overwritten by itself. While it runs from here there is no standby. If the "
+"main disk failed, rebuild the main system on a new, empty disk in the "
+"Rebuild tab, then restart. If the main disk is fine, simply restart from it;"
+" when it is ready, click Pause / resume copies there."
+msgstr ""
+
+msgid ""
+"This NAS is running from the standby disk, so it cannot copy itself onto it."
+" To rebuild the main system, open the Rebuild tab."
+msgstr ""
+
+msgid ""
+"This NAS is running from the standby disk. Repair the boot order once it "
+"runs from the main system again."
+msgstr ""
+
+msgid ""
+"This NAS starts from a separate stick (the EFI system partition and /boot "
+"are not on the system disk), so the standby needs one too. Only empty "
+"devices and earlier standby boot sticks are listed."
+msgstr ""
+
+msgid "This system cannot have a standby disk: %s"
+msgstr ""
+
+msgid "Too small: needs at least %s"
+msgstr ""
+
+msgid "Turned off"
+msgstr ""
+
+msgid "Type the serial number of this disk to confirm"
+msgstr ""
+
+msgid "Type the serial number of this stick to confirm"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+msgid "Usable"
+msgstr ""
+
+msgid "Waiting for Clone now: no automatic copies yet"
+msgstr ""
+
+msgid "Waiting to settle"
+msgstr ""
+
+msgid ""
+"Warn about an old copy only after a settled change can have been copied: "
+"choose a longer warning time or a shorter settle time."
+msgstr ""
+
+msgid ""
+"Warn about an old copy only after the copy from before an update is no "
+"longer kept: choose a longer warning time or a shorter keep time."
+msgstr ""
+
+msgid "Warn when the last good copy is older than"
+msgstr ""
+
+msgid "What the rebuild would do (nothing is written) ..."
+msgstr ""
+
+msgid "before an update"
+msgstr ""
+
+msgid "disk"
+msgstr ""
+
+msgid "less than an hour ago"
+msgstr ""
+
+msgid "next start only"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid ""
+"only PCs with 64-bit Intel or AMD processors are supported, not ARM boards "
+"such as the Raspberry Pi."
+msgstr ""
+
+msgid "packages"
+msgstr ""
+
+msgid "refused"
+msgstr ""
+
+msgid "scheduled"
+msgstr ""
+
+msgid "scheduled jobs"
+msgstr ""
+
+msgid "serial"
+msgstr ""
+
+msgid "skipped"
+msgstr ""
+
+msgid "started by hand"
+msgstr ""
+
+msgid "started from this one"
+msgstr ""
+
+msgid "stick"
+msgstr ""
+
+msgid "the EFI partition"
+msgstr ""
+
+msgid ""
+"the EFI system partition is missing, not a plain FAT partition, or on "
+"another disk without /boot."
+msgstr ""
+
+msgid "the NAS starts in legacy BIOS mode; only UEFI start-up is supported."
+msgstr ""
+
+msgid "the standby or the folders left out"
+msgstr ""
+
+msgid "the system disk could not be found."
+msgstr ""
+
+msgid "the system file system is not ext4."
+msgstr ""
+
+msgid ""
+"the system is on LVM, RAID or an encrypted volume; only a plain partition is"
+" supported."
+msgstr ""
+
+msgid "unknown model"
+msgstr ""
