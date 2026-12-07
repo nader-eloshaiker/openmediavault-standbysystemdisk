@@ -20,6 +20,8 @@ data:
         service: StandbySystemDisk
         get:
           method: getDisks
+    # Model, serial number and status hold what the device reports about
+    # itself: show them as plain text, never as HTML.
     columns:
       - name: _("Disk")
         prop: devicefile
@@ -27,9 +29,11 @@ data:
       - name: _("Model")
         prop: model
         flexGrow: 2
+        cellTemplateName: text
       - name: _("Serial number")
         prop: serial
         flexGrow: 2
+        cellTemplateName: text
       - name: _("Capacity")
         prop: size
         flexGrow: 1
@@ -44,3 +48,4 @@ data:
       - name: _("Status")
         prop: statustext
         flexGrow: 3
+        cellTemplateName: text

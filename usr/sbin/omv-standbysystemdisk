@@ -56,7 +56,7 @@ ENGINE_DEFAULT = "/usr/sbin/os-clone"
 OMV_DEFAULTS = "/etc/default/openmediavault"
 CONFIG = "/etc/openmediavault-standbysystemdisk/config.json"
 ENGINE_STATUS = "/var/lib/os-clone/status.json"
-ENGINE_LOCK = "/run/os-clone.lock"
+ENGINE_LOCK = "/run/os-clone-lock/lock"
 WATCH_STATE = "/var/lib/openmediavault-standbysystemdisk/watch.json"
 PAUSE_STATE = "/var/lib/openmediavault-standbysystemdisk/pause.json"
 # The last check of the firmware boot order (os-clone --boot-order --dry-run).

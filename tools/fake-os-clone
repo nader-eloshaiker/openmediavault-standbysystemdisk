@@ -17,7 +17,7 @@
 set -e
 
 STATUS=${FAKE_STATUS:-/var/lib/os-clone/status.json}
-LOCK=${FAKE_LOCK:-/run/os-clone.lock}
+LOCK=${FAKE_LOCK:-/run/os-clone-lock/lock}
 EXIT=${FAKE_EXIT:-0}
 SECONDS_=${FAKE_SECONDS:-20}
 
@@ -36,6 +36,7 @@ while [ $# -gt 0 ]; do
 done
 
 mkdir -p "$(dirname "$STATUS")"
+mkdir -p -m 700 "$(dirname "$LOCK")"
 exec 9>"$LOCK"
 if ! flock -n 9; then
     echo "fake-os-clone: another run holds the lock" >&2

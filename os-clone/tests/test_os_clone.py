@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import stat
 import tempfile
 import unittest
 import unittest.mock
@@ -613,6 +614,51 @@ class TestStarted(unittest.TestCase):
         self.assertIn("/var/lib/os-clone/*", oc.ROOT_EXCLUDES)
 
 
+class TestLock(unittest.TestCase):
+    """Only root may open the lock: flock needs no write access, so a lock
+    file other users can open is one they can hold, stopping every run."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = oc.LOCK_DIR, oc.LOCK
+        oc.LOCK_DIR = os.path.join(self.tmp.name, "os-clone-lock")
+        oc.LOCK = oc.LOCK_DIR + "/lock"
+
+    def tearDown(self):
+        oc.LOCK_DIR, oc.LOCK = self.old
+        self.tmp.cleanup()
+
+    def modes(self):
+        return (os.stat(oc.LOCK_DIR).st_mode & 0o777,
+                os.stat(oc.LOCK).st_mode & 0o777)
+
+    def test_made_for_root_alone(self):
+        import fcntl
+        with oc.open_lock() as f:
+            self.assertEqual(self.modes(), (0o700, 0o600))
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with oc.open_lock() as g:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(g, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_loose_modes_are_closed(self):
+        os.mkdir(oc.LOCK_DIR, 0o755)
+        os.chmod(oc.LOCK_DIR, 0o755)
+        with open(oc.LOCK, "w"):
+            pass
+        os.chmod(oc.LOCK, 0o644)
+        oc.open_lock().close()
+        self.assertEqual(self.modes(), (0o700, 0o600))
+
+    def test_directory_of_another_user_is_refused(self):
+        os.mkdir(oc.LOCK_DIR, 0o700)
+        with unittest.mock.patch.object(oc.os, "geteuid",
+                                        return_value=os.geteuid() + 1):
+            with self.assertRaises(oc.Stop):
+                oc.open_lock()
+        self.assertFalse(os.path.exists(oc.LOCK))
+
+
 class TestPackagingFiles(unittest.TestCase):
     def test_script_executable(self):
         self.assertTrue(os.access(os.path.join(HERE, "..", "..", "usr", "sbin",
@@ -962,6 +1008,67 @@ OLD_QTS_AT_SDG = disk("/dev/sdg", "OLD-MAIN", pttype="dos", children=[
 MAIN_STICK_UNMOUNTED = disk("/dev/sdb", "STICK-A", pttype="dos", children=[
     part("/dev/sdb1", 1, "vfat", "OMVEFI_A", "7E3E-435B", "79577cfa-01"),
     part("/dev/sdb2", 2, "ext4", "omvboot-a", "boot-uuid", "79577cfa-02")])
+
+
+class TestMounts(unittest.TestCase):
+    """Other users never reach the standby while it is mounted."""
+
+    def test_disks_mounted_nosuid_nodev_written_ones_not_held(self):
+        cmds, checked = [], []
+        with unittest.mock.patch.object(oc, "private_work") as private, \
+                unittest.mock.patch.object(oc, "not_held", checked.append), \
+                unittest.mock.patch.object(oc, "run", cmds.append), \
+                unittest.mock.patch.object(oc.os, "makedirs"):
+            m = oc.Mounts()
+            m.mount(["/dev/sdd3"], oc.TARGET)
+            m.mount(["-o", "ro", "/dev/sdd1"], oc.TARGET + "/boot/efi")
+            m.mount(["--bind", "/dev"], oc.TARGET + "/dev")
+        self.assertEqual(private.call_count, 3)
+        self.assertEqual(checked, ["/dev/sdd3"])
+        self.assertEqual(cmds, [
+            ["mount", "-o", "nosuid,nodev", "/dev/sdd3", oc.TARGET],
+            ["mount", "-o", "nosuid,nodev", "-o", "ro", "/dev/sdd1",
+             oc.TARGET + "/boot/efi"],
+            ["mount", "--bind", "/dev", oc.TARGET + "/dev"]])
+
+    def test_file_system_still_held_is_refused(self):
+        # A lazily unmounted earlier mount, still open: O_EXCL gives EBUSY.
+        busy = OSError(oc.errno.EBUSY, "Device or resource busy")
+        with unittest.mock.patch.object(oc.os, "open",
+                                        side_effect=busy) as fake_open:
+            with self.assertRaises(oc.Stop) as c:
+                oc.not_held("/dev/sdd3")
+        fake_open.assert_called_once_with("/dev/sdd3",
+                                          os.O_RDONLY | os.O_EXCL)
+        self.assertEqual(c.exception.code, oc.E_FAIL)
+        self.assertIn("still in use", c.exception.message)
+
+    def test_free_file_system_passes(self):
+        with unittest.mock.patch.object(oc.os, "open",
+                                        return_value=99) as fake_open, \
+                unittest.mock.patch.object(oc.os, "close") as fake_close:
+            oc.not_held("/dev/sdd3")
+        fake_open.assert_called_once_with("/dev/sdd3",
+                                          os.O_RDONLY | os.O_EXCL)
+        fake_close.assert_called_once_with(99)
+
+    def test_work_only_root_can_enter(self):
+        with tempfile.TemporaryDirectory() as t:
+            new = os.path.join(t, "new")
+            with unittest.mock.patch.object(oc, "WORK", new):
+                oc.private_work()
+            self.assertEqual(stat.S_IMODE(os.lstat(new).st_mode), 0o700)
+            old = os.path.join(t, "old")        # made 0755 by earlier runs
+            os.mkdir(old)
+            os.chmod(old, 0o755)
+            with unittest.mock.patch.object(oc, "WORK", old):
+                oc.private_work()
+            self.assertEqual(stat.S_IMODE(os.lstat(old).st_mode), 0o700)
+            link = os.path.join(t, "link")
+            os.symlink(old, link)
+            with unittest.mock.patch.object(oc, "WORK", link), \
+                    self.assertRaises(oc.Stop):
+                oc.private_work()
 
 
 if __name__ == "__main__":

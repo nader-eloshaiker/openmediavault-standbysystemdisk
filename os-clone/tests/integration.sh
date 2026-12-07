@@ -287,7 +287,7 @@ OS_CLONE_SKIP=1 chroot /m /usr/local/sbin/os-clone --apt-hook | grep -q OS_CLONE
     || fail "skip not honoured"
 
 say "Busy"
-(chroot /m python3 -c 'import fcntl,time; f=open("/run/os-clone.lock","a"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(5)' &)
+(chroot /m python3 -c 'import fcntl,time; f=open("/run/os-clone-lock/lock","a"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(5)' &)
 sleep 1
 expect 6 --trigger manual
 sleep 5

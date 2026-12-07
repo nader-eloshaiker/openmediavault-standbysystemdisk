@@ -20,7 +20,7 @@ and the labels the helper looks for match what os-clone reads and makes.
 | Result of the last run | `/var/lib/os-clone/status.json` | os-clone |
 | Fingerprint of the system at the last good copy | `/var/lib/os-clone/fingerprint` (JSON: `digest`, `areas` {area: digest}, `copied`) | os-clone: written after a good copy; deleted before the standby is written and when `--check` fails |
 | Changes since the last good copy | `/var/lib/os-clone/changes.json` (JSON: `fingerprint`, `since` (Unix time the system last changed), `areas` [list]); absent when the system is as copied | os-clone: every run and `--note-changes` |
-| Lock while running | `/run/os-clone.lock` | os-clone |
+| Lock while running | `/run/os-clone-lock/lock` (directory mode 0700, file mode 0600, both root's) | os-clone |
 | The standby was started | `/var/lib/os-clone/standby-started` (on the standby's own `/`; first line: Unix time) | the plugin's watcher, while running from the standby |
 | A main system rebuilt from a started standby | `/var/lib/os-clone/rebuilt` (on the new main's `/`; first line: Unix time the standby was started, 0 if unknown) | `os-clone --reverse`; the plugin pauses copies when it finds it, then deletes it |
 
@@ -186,10 +186,14 @@ mailed.
 
 ## The lock
 
-os-clone holds an exclusive `flock` on `/run/os-clone.lock` for the whole
-run. The plugin shows "Copying now" and disables Clone now and Check while
+os-clone holds an exclusive `flock` on `/run/os-clone-lock/lock` for the
+whole run. The plugin shows "Copying now" and disables Clone now and Check while
 the lock is held. It tests the lock with a non-blocking shared `flock`,
 which never waits.
+
+Only root may enter `/run/os-clone-lock`. `flock` works on a read-only
+descriptor, so a lock file other users could open would let any of them
+hold the lock and stop every run (and, with copies before updates, apt).
 
 ## What os-clone guarantees (from the handoff)
 

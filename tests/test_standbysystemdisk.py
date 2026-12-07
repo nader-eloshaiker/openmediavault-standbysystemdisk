@@ -1298,6 +1298,22 @@ class TestPackaging(unittest.TestCase):
             with open(path) as f:
                 self.assertIsInstance(yaml.safe_load(f), dict, path)
 
+    def test_disks_table_shows_device_strings_as_text(self):
+        # A device reports its own model and serial number; without a text
+        # cell template the table would render a '<' in them as HTML.
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("python3-yaml not installed")
+        page = os.path.join(
+            OMV, "workbench", "component.d",
+            "omv-system-standbysystemdisk-disks-datatable-page.yaml")
+        columns = {c["prop"]: c for c in
+                   yaml.safe_load(read(page))["data"]["config"]["columns"]}
+        for prop in ("model", "serial", "statustext"):
+            self.assertEqual(columns[prop].get("cellTemplateName"), "text",
+                             prop)
+
     def test_salt_writes_what_os_clone_reads(self):
         sls = read(os.path.join(ROOT, "srv", "salt", "omv", "deploy",
                                 "standbysystemdisk", "default.sls"))
@@ -1319,6 +1335,14 @@ class TestPackaging(unittest.TestCase):
                             ("L_SWAP", ssd.SWAP_LABEL),
                             ("MARKER", ssd.MARKER)):
             self.assertRegex(engine, r'(?m)^%s = "%s"' % (name, re.escape(value)))
+
+    def test_lock_agrees_with_os_clone(self):
+        # In a directory only root may enter (os-clone's open_lock).
+        engine = read(os.path.join(ROOT, "usr", "sbin", "os-clone"))
+        self.assertRegex(engine, r'(?m)^LOCK_DIR = "%s"$' % re.escape(
+            os.path.dirname(ssd.ENGINE_LOCK)))
+        self.assertRegex(engine, r'(?m)^LOCK = LOCK_DIR \+ "/%s"$' % re.escape(
+            os.path.basename(ssd.ENGINE_LOCK)))
 
     def test_helper_is_executable(self):
         self.assertTrue(os.stat(HELPER).st_mode & stat.S_IXUSR)
