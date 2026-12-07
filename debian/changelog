@@ -49,5 +49,7 @@ openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
     device can report the standby's serial number. So the first copy to
     a new standby is always a Clone now; until then the Status page
     shows Waiting for Clone now, and apt goes ahead without a copy.
+  * Needs rsync 3.5.0 or newer: an older rsync could let a user get
+    root-only files into the copy, so os-clone refuses to copy with it.
 
  -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Mon, 07 Dec 2026 13:30:00 +1100

@@ -160,7 +160,7 @@ nothing automatic ever runs from the copy.
 A tool that writes to disks and changes the boot order has to earn
 trust, so every part of it is tested three ways before a release.
 
-**On every change, automatically.** About 190 automated tests cover
+**On every change, automatically.** About 230 automated tests cover
 which disks may be used, the settings, the schedule, the boot order and
 the mails. Then the copy tool runs for real on disk images in Docker,
 for both layouts: it partitions, copies, installs GRUB, checks the copy,
@@ -191,6 +191,24 @@ checks the boot order at every start and has a *Repair boot order*
 button. A rebuilt system waited 30 seconds at every start for a swap
 partition that no longer existed. That is fixed too, for the copy and
 for a rebuild, and checked again in the virtual machine.
+
+**A security review.** It runs as root, writes whole disks, and copies
+everything on the system disk, passwords and keys included. So before
+asking anyone to install it, I ran a security review over the whole
+code and fixed everything it found. Every fix went through the automated
+tests, and the ones that change how the copy works were tried on the NAS
+again:
+
+- only root can get into the folders where the copy is mounted, or hold
+  the lock that guards it, and nothing on a mounted copy can run with
+  extra rights;
+- scheduled copies only write to a standby that holds a secret key left
+  by the last *Clone now*, so a USB device pretending to have the
+  standby's serial number gets nothing;
+- it needs rsync 3.5.0 or newer, which fixes a race that could let a
+  user get a copy of a protected file;
+- what a disk reports about itself (model, serial) shows up as plain
+  text on the Disks page.
 
 The full test plan and every result are in
 [testing.md](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/blob/main/docs/testing.md).
