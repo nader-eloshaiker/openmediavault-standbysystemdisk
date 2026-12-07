@@ -975,7 +975,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		case self::EXIT_CHECK_PROBLEMS:
 			return gettext("The check found problems; see the output above. Click Clone now to make a fresh copy.");
 		case self::EXIT_UNSUPPORTED:
-			return gettext("The clone tool does not support how this system is installed.");
+			return gettext("The clone tool does not support how this system is installed, or rsync is older than 3.5.0. See the output above. Nothing was written.");
 		case self::EXIT_STANDBY_STARTED:
 			return gettext("Left alone: the standby was started since the last copy and may hold work. Copies are paused; click Pause / resume copies to replace it.");
 		}

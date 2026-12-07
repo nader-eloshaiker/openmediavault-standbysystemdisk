@@ -156,6 +156,25 @@ So the admin's click is the proof, and the standby carries a key:
 - `--reverse` gives the rebuilt main system the digest of the standby it
   runs from, so copies go on to it once resumed.
 
+## Users cannot steer the copy
+
+The copy reads `/` as root while other users may be logged in. Before
+rsync 3.5.0, a user could swap a folder in their home for a symlink to
+`/etc` while the copy ran; rsync then read `/etc/shadow` (or SSH host
+keys) and wrote it to the standby as the user's own, readable file
+(CVE-2026-53797, CVE-2026-53801; reproduced with rsync 3.4.1 in Docker).
+rsync 3.5.0 refuses the swap: the copy then fails and nothing leaks.
+(Security scan of 2026-12-07, an item a reviewer raised beside F3.)
+
+- The package needs `rsync (>= 3.5.0)`, and os-clone refuses an older
+  rsync itself (exit 9, before any disk is written), for anyone who runs
+  it without the package.
+- os-clone never passes the rsync options that turn the guard off
+  (`-L`, `-k`, `--copy-unsafe-links`, `--insecure-links`).
+- A user who wins the race makes that copy fail (rsync exit 23). With
+  copies before updates on, that stops one apt run. This is accepted:
+  it needs a shell account and a race won each time.
+
 ## Running from the standby
 
 The standby is a full copy, including this plugin, its settings and its

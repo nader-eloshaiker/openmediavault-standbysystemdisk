@@ -38,7 +38,10 @@ system disk, LVM, RAID, encryption) is refused with exit 9.
 4. On first use (by hand only), partitions and formats the empty devices.
 5. Holds dpkg's lock (timer and manual runs), so it never copies a
    half-upgraded system. apt holds it already when it runs the hook.
-6. `rsync -aAXHx --delete` of `/`, `/boot` (split) and the ESP. `/` is
+6. `rsync -aAXHx --delete` of `/`, `/boot` (split) and the ESP, with
+   rsync 3.5.0 or later only (exit 9 otherwise, nothing written): older
+   versions let a user who swaps one of their folders for a symlink
+   during the copy get root-only files into the copy. `/` is
    copied from a read-only bind view of it, so what is on the disk under
    other mounts (a write cache's overlays, tmpfs on `/var/log`) reaches
    the copy and no folder is left empty. Other file systems (data disks,

@@ -1305,5 +1305,68 @@ class TestStandbyKey(unittest.TestCase):
         self.assertFalse(os.path.exists(self.t + oc.KEY))
 
 
+
+class TestRsyncVersion(unittest.TestCase):
+    """rsync before 3.5.0 follows a source folder a user swaps for a
+    symlink during the copy (CVE-2026-53797, CVE-2026-53801)."""
+
+    def problem(self, out=None, fails=False):
+        def fake(cmd, capture=False, **kw):
+            self.assertEqual(cmd, ["rsync", "--version"])
+            if fails:
+                raise oc.Stop(oc.E_FAIL, "rsync --version failed")
+            return unittest.mock.Mock(stdout=out)
+        with unittest.mock.patch.object(oc, "run", fake):
+            return oc.rsync_problem()
+
+    def test_versions(self):
+        line = "rsync  version %s  protocol version 32\nCopyright ...\n"
+        for v in ("3.5.0", "3.5.1", "3.10.0", "4.0.0"):
+            self.assertEqual(self.problem(line % v), "", v)
+        for v in ("3.4.1", "3.2.7", "2.6.9"):
+            self.assertIn("too old", self.problem(line % v), v)
+        self.assertIn("cannot tell", self.problem("something else\n"))
+        self.assertIn("not installed", self.problem(fails=True))
+
+    def test_refused_before_any_disk_is_written(self):
+        with unittest.mock.patch.object(oc, "rsync_problem",
+                                        return_value="rsync 3.4.1 is too old"):
+            with self.assertRaises(oc.Stop) as c:
+                oc.need_safe_rsync()
+        self.assertEqual(c.exception.code, oc.E_LAYOUT)
+        self.assertIn("nothing was written", c.exception.message)
+        with unittest.mock.patch.object(oc, "rsync_problem", return_value=""):
+            oc.need_safe_rsync()
+
+    def test_checked_by_copies_and_rebuilds(self):
+        import inspect
+        for f in (oc.clone, oc.reverse):
+            src = inspect.getsource(f)
+            self.assertLess(src.index("need_safe_rsync()"),
+                            src.index("prepare_disks("), f.__name__)
+
+    def test_no_option_turns_the_guard_off(self):
+        unsafe = {"-L", "-k", "--copy-links", "--copy-unsafe-links",
+                  "--copy-dirlinks", "--keep-dirlinks", "--insecure-links"}
+        calls = []
+        with unittest.mock.patch.object(oc.subprocess, "run") as r, \
+                unittest.mock.patch.object(oc, "say"):
+            r.return_value = unittest.mock.Mock(returncode=0, stdout="")
+            for split in (True, False):
+                oc.copy_system(unittest.mock.Mock(), {
+                    "root": {"name": "r"}, "boot": {"name": "b"},
+                    "esp": {"name": "e"}}, split, ("/srv/cache",))
+            calls = [c.args[0] for c in r.call_args_list]
+        self.assertEqual(len(calls), 5)
+        for cmd in calls:
+            self.assertEqual(cmd[0], "rsync")
+            flags = {a for a in cmd if a.startswith("-")}
+            short = {"-" + ch for a in flags
+                     if a.startswith("-") and not a.startswith("--")
+                     for ch in a[1:]}
+            self.assertFalse((flags | short) & unsafe, cmd)
+        with open(os.path.join(HERE, "..", "..", "debian", "control")) as f:
+            self.assertIn("rsync (>= 3.5.0)", f.read())
+
 if __name__ == "__main__":
     unittest.main()

@@ -187,7 +187,7 @@ scheduled or pre-update run exited 11 with the digest present.
 | 6 | busy: another run holds the lock | apt stops |
 | 7 | skipped: already cloned in this apt run; within `HOLD_AFTER_UPDATE_DAYS` of a pre-update copy (`always`); or (`settled`) nothing has changed since the last good copy, or the changes have not settled | apt goes ahead |
 | 8 | `--check` found problems | — |
-| 9 | this system's layout is not supported, or it is not an x86-64 PC started in UEFI mode (checked before any disk is written) | apt stops for a layout problem; on a non-x86-64 or BIOS machine the apt hook lets apt go ahead |
+| 9 | this system's layout is not supported, it is not an x86-64 PC started in UEFI mode, or (copies and `--reverse`) rsync is older than 3.5.0 (checked before any disk is written) | apt stops for a layout problem; on a non-x86-64 or BIOS machine the apt hook lets apt go ahead |
 | 10 | refused: the standby was started since the last copy (it holds `/var/lib/os-clone/standby-started`); nothing written. The plugin pauses copies until the admin resumes them | apt goes ahead |
 | 11 | refused, `--trigger timer` or `apt` only: the standby is not confirmed. There is no digest of its key yet (no good `--trigger manual` copy since os-clone 0.2.0), a standby device is empty, or a device with the standby's serial number does not hold the key. Nothing written | apt goes ahead, with a warning that no copy was made |
 
@@ -240,7 +240,7 @@ os-clone's.
 
 ## Dependencies
 
-os-clone needs `rsync`, `efibootmgr`, `dosfstools`, `fdisk` (sfdisk),
+os-clone needs `rsync` 3.5.0 or later (older versions follow a source folder that a user swaps for a symlink during the copy, CVE-2026-53797 and CVE-2026-53801; os-clone refuses them with exit 9), `efibootmgr`, `dosfstools`, `fdisk` (sfdisk),
 `e2fsprogs` and `util-linux`, which are `Depends:` of this package, and
 the system's own GRUB for EFI (`grub-install`, `update-grub`), which every
 supported system already has.

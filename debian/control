@@ -17,7 +17,7 @@ Depends: openmediavault (>= 8),
          e2fsprogs,
          efibootmgr,
          fdisk,
-         rsync,
+         rsync (>= 3.5.0),
          ${misc:Depends}
 Description: OpenMediaVault plugin to keep a bootable standby system disk
  Keeps a second disk as a startable copy of the openmediavault system

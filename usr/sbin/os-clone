@@ -1217,6 +1217,38 @@ def parts_by_number(nodes, disk):
     return {partnum(nodes[c]): nodes[c] for c in nodes[disk["name"]]["children"]}
 
 
+# rsync before 3.5.0 follows a folder of the source that a user swaps for
+# a symlink while the copy runs (CVE-2026-53797, CVE-2026-53801): a user
+# could then get root-only files, such as /etc/shadow, into a file of their
+# own on the standby. 3.5.0 refuses the swap.
+RSYNC_MIN = (3, 5, 0)
+
+
+def rsync_problem():
+    """Why rsync must not make a copy here, or ""."""
+    try:
+        p = run(["rsync", "--version"], capture=True)
+    except (Stop, OSError):
+        return "rsync is not installed or does not start"
+    m = re.search(r"version\s+(\d+)\.(\d+)\.(\d+)", p.stdout)
+    if not m:
+        return "cannot tell which version of rsync is installed"
+    found = tuple(int(x) for x in m.groups())
+    if found < RSYNC_MIN:
+        return ("rsync %s is too old: before %s, a user could get root-only "
+                "files into the copy. Update rsync (apt-get install rsync), "
+                "then copy again" % (".".join(map(str, found)),
+                                     ".".join(map(str, RSYNC_MIN))))
+    return ""
+
+
+def need_safe_rsync():
+    """Stop (exit 9, before any disk is written) on an unsafe rsync."""
+    problem = rsync_problem()
+    if problem:
+        raise Stop(E_LAYOUT, problem + "; nothing was written")
+
+
 def rsync(args, src, dst):
     p = subprocess.run(["rsync"] + args + ["--stats", src, dst],
                        text=True, stdout=subprocess.PIPE)
@@ -1571,6 +1603,7 @@ def started_since_copy(root):
 def clone(s, trigger, dry_run, st, overwrite_started=False):
     nodes, main, boot_disk, root_disk, states = discover(s, st)
     split = main["kind"] == "split"
+    need_safe_rsync()
 
     now = int(time.time())
     if trigger == "timer" and s["scheduled_copy"] == "always" \
@@ -1931,6 +1964,7 @@ def reverse(s, st, to_root, to_boot, dry_run):
         raise Stop(E_USAGE, "--reverse rebuilds the main system from the "
                    "standby, so it runs only while the system runs from "
                    "the standby")
+    need_safe_rsync()
     split = running["kind"] == "split"
     if split and not to_boot:
         raise Stop(E_USAGE, "this system starts from a stick: name the new "
