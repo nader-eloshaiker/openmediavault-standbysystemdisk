@@ -148,6 +148,46 @@ The copy also knows what it is. It carries a mark on its kernel command
 line, so the plugin can always tell which disk it is running from, and
 nothing automatic ever runs from the copy.
 
+## How it is tested
+
+A tool that writes to disks and changes the boot order has to earn
+trust, so every part of it is tested three ways before a release.
+
+**On every change, automatically.** About 190 automated tests cover
+which disks may be used, the settings, the schedule, the boot order and
+the mails. Then the copy tool runs for real on disk images in Docker,
+for both layouts: it partitions, copies, installs GRUB, checks the copy,
+and rebuilds a main disk from it. A change can't be merged until all of
+it passes.
+
+**In a virtual machine (OMV installed the default way, on one disk).**
+The machine makes a copy, then starts with its main disk removed: the
+firmware moves on to the copy by itself. From there it rebuilds the
+main system on a new, empty disk and starts from that.
+
+**On real hardware: my own NAS**, a QNAP TS-877 that starts from a USB
+stick, with ZFS pools and over 30 Docker containers. On it, I:
+
+- pulled the main boot stick and switched on: the NAS started from the
+  copy by itself, with the pools and every container up;
+- chose the copy in the boot menu, then went back to the main disk:
+  copies paused by themselves, so the copy wasn't overwritten;
+- wiped the main disk and boot stick, rebuilt both from the copy, and
+  started from them again;
+- moved the boot sticks between USB ports: nothing depends on which
+  port a stick is in.
+
+**What the testing found, and what changed because of it.** The firmware
+on the QNAP rewrote the main boot entry while its stick was missing, and
+then wouldn't start until I fixed the order by hand. So the plugin now
+checks the boot order at every start and has a *Repair boot order*
+button. A rebuilt system waited 30 seconds at every start for a swap
+partition that no longer existed. That is fixed too, for the copy and
+for a rebuild, and checked again in the virtual machine.
+
+The full test plan and every result are in
+[testing.md](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/blob/main/docs/testing.md).
+
 ## Why not a mirror?
 
 A RAID1 mirror of the system disk survives a dead disk, but it copies a
