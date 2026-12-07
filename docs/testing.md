@@ -148,13 +148,15 @@ out) the firmware put a legacy `BBS` Kingston entry first and did not
 start until *OMV main* was set as Boot Option #1 in the firmware setup.
 Back on the main system, the first copy paused (the standby had been
 started). Since then the watcher looks for the standby's started mark at
-each start, so the pause shows at once, and checks the boot order hourly;
+each start, so the pause shows at once, and checks the boot order at
+each start and after each copy;
 **Repair boot order** on the Status page puts *OMV main* first and
 *OMV standby* second.
 
 6. After a start from the standby, back on the main system: within
    2 minutes the Status page says copies are PAUSED (standby started).
 7. Move *OMV standby* first (`efibootmgr -o`), run
-   `systemctl start standbysystemdisk-watch.service`: the Status page
+   `omv-standbysystemdisk boot-order` (the check the watcher makes at
+   each start): the Status page
    warns about the boot order; **Repair boot order** puts *OMV main*
    first again.

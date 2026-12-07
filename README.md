@@ -148,8 +148,9 @@ shows them as *Boot Option #1: OMV main* and *#2: OMV standby*.
   a copy only adds the entry when it is missing. Rebuilding the main
   disk adds **OMV main** once, first in the order.
 - **Seeing it:** the Status page shows the firmware boot order.
-- **Repairing it:** every hour the plugin checks that the main system
-  comes first and the standby second. Some firmware moves or rewrites
+- **Repairing it:** at each start of the NAS, and after each copy, the
+  plugin checks that the main system comes first and the standby
+  second. Some firmware moves or rewrites
   the main system's entry while its disk is missing, for example while
   the NAS runs from the standby. Then it may start the standby again,
   or not start at all. The Status page warns, and **Repair boot order**

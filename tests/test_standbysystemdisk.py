@@ -134,8 +134,11 @@ class Temp(unittest.TestCase):
             return []
 
     def engine_args_seen(self):
-        with open(os.path.join(self.tmp, "args")) as f:
-            return f.read().split()
+        """The last call, leaving out the boot order look after a copy."""
+        calls = [c for c in self.engine_calls() if c[:1] != ["--boot-order"]]
+        if not calls:
+            raise FileNotFoundError("the engine was not run")
+        return calls[-1]
 
     def put_status(self, **kw):
         ssd.write_json(ssd.ENGINE_STATUS, kw)
@@ -582,9 +585,33 @@ class TestWatch(Temp):
         st = ssd.status(self.devices, config(), self.NOW)
         self.assertEqual(st["boot_problem"], "the entry is not first")
         self.scripted_engine()
-        self.watch()
+        self.watch(now=self.NOW + 3600)     # not again in the same start
+        st = ssd.status(self.devices, config(), self.NOW)
+        self.assertEqual(st["boot_problem"], "the entry is not first")
+        self.assertEqual(self.engine_calls().count(
+            ["--boot-order", "--dry-run"]), 1)
+        with open(ssd.BOOT_ID, "w") as f:   # the next start
+            f.write("boot-2\n")
+        self.watch(now=self.NOW + 7200)
         st = ssd.status(self.devices, config(), self.NOW)
         self.assertEqual(st["boot_problem"], "")
+
+    def test_boot_order_checked_after_a_copy(self):
+        self.scripted_engine(boot=(ssd.EXIT_CHECK_PROBLEMS,
+                                   "Problem: no entry for the standby\n"))
+        with open(ssd.CONFIG, "w") as f:
+            json.dump(config(), f)
+        self.assertEqual(ssd.run_engine("clone", "manual"), 0)
+        self.assertIn(["--boot-order", "--dry-run"], self.engine_calls())
+        st = ssd.status(self.devices, config(), self.NOW)
+        self.assertEqual(st["boot_problem"], "no entry for the standby")
+
+    def test_boot_order_retried_when_the_engine_is_busy(self):
+        self.scripted_engine(boot=(ssd.EXIT_BUSY, ""))
+        self.watch()
+        self.watch(now=self.NOW + 3600)
+        self.assertEqual(self.engine_calls().count(
+            ["--boot-order", "--dry-run"]), 2)
 
     def test_boot_order_not_checked_when_entries_are_off(self):
         self.scripted_engine()

@@ -890,6 +890,14 @@ def run_engine(mode, trigger="manual"):
         # The standby was started since the last copy: stop every
         # automatic copy until the admin resumes them.
         pause("started")
+    if mode == "clone" and code == EXIT_OK:
+        # A copy can add the standby's boot entry: look at the order again
+        # while the disks are awake anyway.
+        try:
+            if load_config().get("bootentry", True):
+                check_boot_order()
+        except (OSError, ValueError) as e:
+            print("Cannot check the boot order: %s" % e, file=sys.stderr)
     return code
 
 
@@ -1005,6 +1013,9 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
     elif engine_installed():
         if config["enable"] and config.get("copywhen", "settled") == "settled":
             note_changes()
+        # Once per start of the system, not hourly: both read the standby
+        # (which would wake a spun-down disk), and the firmware changes
+        # the boot order only while it starts. Retried hourly until done.
         bid = boot_id()
         seen = read_json(WATCH_STATE, {}) or {}
         if bid and seen.get("started_checked") != bid:
@@ -1016,8 +1027,11 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
             if answered:
                 seen["started_checked"] = bid
                 write_json(WATCH_STATE, seen)
-        if config.get("bootentry", True):
-            check_boot_order(now)
+        if bid and seen.get("boot_checked") != bid:
+            if not config.get("bootentry", True) or \
+                    check_boot_order(now) is not None:
+                seen["boot_checked"] = bid
+                write_json(WATCH_STATE, seen)
         st = status(devices, config, now)
     if not config["notify"]:
         return sent
