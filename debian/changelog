@@ -39,5 +39,10 @@ openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
     Settings and a list of the disks with why each can or cannot hold
     the copy. A dashboard widget shows how old the copy is and which
     disk the NAS is running from.
+  * Hardened: copies mount disks nosuid,nodev in a folder only root can
+    enter, and never write to a disk that something still holds open.
+    The copy lock is root's alone, so no other user can block copies or
+    apt. The Disks tab shows what a device reports about itself as plain
+    text.
 
  -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Mon, 07 Dec 2026 13:30:00 +1100
