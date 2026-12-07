@@ -38,6 +38,7 @@ import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import shlex
 import signal
@@ -1751,10 +1752,32 @@ def reverse(s, st, to_root, to_boot, dry_run):
 
 # --- Entry points ---------------------------------------------------------
 
+def platform_problem(machine=None, efi=None):
+    """Why this machine cannot have a standby, or "". os-clone makes an
+    x86-64 UEFI boot loader, so anything else is refused before a disk is
+    written. OS_CLONE_TEST_UEFI=1: the Docker integration test, which has
+    no firmware."""
+    machine = machine or platform.machine()
+    if efi is None:
+        efi = os.path.isdir("/sys/firmware/efi") or \
+            os.environ.get("OS_CLONE_TEST_UEFI") == "1"
+    if machine not in ("x86_64", "amd64"):
+        return "this is a %s machine; os-clone needs a 64-bit Intel or " \
+            "AMD PC" % machine
+    if not efi:
+        return "this system started in legacy BIOS mode; os-clone needs " \
+            "UEFI"
+    return ""
+
+
 def apt_hook():
     """DPkg::Pre-Invoke. Exit 0 lets apt go ahead."""
     if os.environ.get("OS_CLONE_SKIP") == "1":
         say("os-clone: OS_CLONE_SKIP=1, no copy before this update")
+        return 0
+    problem = platform_problem()
+    if problem:                 # never block apt where no copy can be made
+        say("os-clone: %s, so no copy before this update" % problem)
         return 0
     rc = subprocess.run([os.path.abspath(sys.argv[0]), "--trigger",
                          "apt"]).returncode
@@ -1833,6 +1856,11 @@ def main(argv):
     if os.geteuid() != 0:
         say("os-clone must run as root")
         return E_USAGE
+    if not (a.apt_hook or a.booted_from_standby or a.note_changes):
+        problem = platform_problem()
+        if problem:
+            say("os-clone: " + problem + "; nothing was written")
+            return E_LAYOUT
     if a.apt_hook:
         return apt_hook()
     if a.booted_from_standby:

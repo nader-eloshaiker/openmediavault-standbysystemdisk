@@ -181,7 +181,7 @@ mailed.
 | 6 | busy: another run holds the lock | apt stops |
 | 7 | skipped: already cloned in this apt run; within `HOLD_AFTER_UPDATE_DAYS` of a pre-update copy (`always`); or (`settled`) nothing has changed since the last good copy, or the changes have not settled | apt goes ahead |
 | 8 | `--check` found problems | — |
-| 9 | this system's layout is not supported | apt stops |
+| 9 | this system's layout is not supported, or it is not an x86-64 PC started in UEFI mode (checked before any disk is written) | apt stops for a layout problem; on a non-x86-64 or BIOS machine the apt hook lets apt go ahead |
 | 10 | refused: the standby was started since the last copy (it holds `/var/lib/os-clone/standby-started`); nothing written. The plugin pauses copies until the admin resumes them | apt goes ahead |
 
 ## The lock

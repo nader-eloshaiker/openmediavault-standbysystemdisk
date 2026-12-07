@@ -446,6 +446,14 @@ class FakeFirmware:
         return unittest.mock.Mock(stdout=text, returncode=0)
 
 
+class TestPlatform(unittest.TestCase):
+    def test_x86_uefi_only(self):
+        self.assertEqual(oc.platform_problem("x86_64", True), "")
+        self.assertEqual(oc.platform_problem("amd64", True), "")
+        self.assertIn("aarch64", oc.platform_problem("aarch64", True))
+        self.assertIn("BIOS", oc.platform_problem("x86_64", False))
+
+
 class TestBootOrder(unittest.TestCase):
     S = {"nvram": True, "label": "OMV standby"}
     NODES = {"sdk": {"name": "sdk", "ptuuid": "a040a7ed"},

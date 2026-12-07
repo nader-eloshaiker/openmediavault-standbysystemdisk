@@ -51,6 +51,7 @@ cleanup() {
     done
 }
 trap cleanup EXIT
+export OS_CLONE_TEST_UEFI=1    # Docker has no firmware
 export OS_CLONE_TEST_SERIALS="$ROOT=M2-ONE,$STICK=STICK-A,$SBSTICK=STICK-B,$SBROOT=M2-TWO,$OTHER=OTHER-1,$NEWROOT=NEW-ROOT,$NEWSTICK=NEW-STICK"
 
 uuid() { blkid -s UUID -o value "$1"; }
