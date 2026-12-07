@@ -31,25 +31,31 @@ system disk, LVM, RAID, encryption) is refused with exit 9.
    anything mounted, held, or part of ZFS, RAID, LVM or LUKS, and a
    device the system runs from. What a device holds is read from the
    device itself (`blkid -p`), never only from udev's cache.
-3. On first use, partitions and formats the empty devices.
-4. Holds dpkg's lock (timer and manual runs), so it never copies a
+3. Scheduled and pre-update runs (`--trigger timer`, `apt`) go on only
+   if the standby holds the key that the last copy started by hand
+   (`--trigger manual`, Clone now) left on it. Else they exit 11 and
+   write nothing: see "The standby's key" below.
+4. On first use (by hand only), partitions and formats the empty devices.
+5. Holds dpkg's lock (timer and manual runs), so it never copies a
    half-upgraded system. apt holds it already when it runs the hook.
-5. `rsync -aAXHx --delete` of `/`, `/boot` (split) and the ESP. `/` is
+6. `rsync -aAXHx --delete` of `/`, `/boot` (split) and the ESP. `/` is
    copied from a read-only bind view of it, so what is on the disk under
    other mounts (a write cache's overlays, tmpfs on `/var/log`) reaches
    the copy and no folder is left empty. Other file systems (data disks,
    ZFS datasets, Docker mounts) are never copied.
-6. Points the copy at the standby: its `fstab`, `resume` and GRUB
+7. Points the copy at the standby: its `fstab`, `resume` and GRUB
    settings name the standby's own UUIDs. Lines for main-disk devices
    with no standby counterpart are commented out.
-7. Marks the copy: the login banner `STANDBY CLONE from <date>`, the boot
+8. Marks the copy: the login banner `STANDBY CLONE from <date>`, the boot
    menu says **OMV standby**, and the kernel gets `os_clone=standby`, so
-   `/proc/cmdline` proves which system started.
-8. `grub-install --no-nvram --force-extra-removable` and `update-grub` in
+   `/proc/cmdline` proves which system started. A copy started by hand
+   also leaves a new key on it.
+9. `grub-install --no-nvram --force-extra-removable` and `update-grub` in
    a chroot of the copy, then checks the copy's `fstab`, `grub.cfg` and
    EFI files. Any mismatch fails the run (exit 1).
-9. Creates the firmware boot entry **OMV standby** once, right after the
-   entry the system started from. Later runs never change boot entries.
+10. Creates the firmware boot entry **OMV standby** once, right after
+    the entry the system started from. Later runs never change boot
+    entries.
 
 Running from the standby (marker in `/proc/cmdline`, or `/` or `/boot`
 on a standby device), nothing copies itself (exit 3) and apt goes ahead.
@@ -66,6 +72,28 @@ and `/srv`; not logs or caches). Otherwise they exit 7 and write
 nothing; `HOLD_AFTER_UPDATE_DAYS` then does not apply. `--note-changes`
 records when the system last changed. See docs/engine-contract.md for
 exactly what counts.
+
+## The standby's key
+
+The standby is found by its serial number, but any USB device can report
+any serial number. So that a device put in place of a missing standby
+never gets a copy of the whole system (passwords, SSH keys, settings)
+without the admin:
+
+- A good copy started by hand writes 64 random hex digits to
+  `/var/lib/os-clone/standby-key` on the standby's `/` (split layout:
+  also `/os-clone-standby-key` on its `/boot`), mode 0600. The main
+  system keeps only its SHA-256, in
+  `/var/lib/os-clone/standby-key.sha256`. No copy carries either file
+  from one system to another.
+- Before a scheduled or pre-update run writes anything, it mounts the
+  standby read-only and compares. No digest, an empty standby device, or
+  a key that does not match: exit 11, nothing written. apt goes ahead.
+- So the first copy to a new standby, and the first copy after an update
+  from os-clone 0.1, must be started by hand. `--check` reports a
+  missing or wrong key as a problem.
+- `--reverse` gives the new main system the digest of the running
+  standby's key, so copies go on to the same standby once resumed.
 
 The copy keeps the main system's initramfs. If it names the main swap
 for resume, a start from the standby with the main disk gone may wait a
@@ -103,7 +131,8 @@ make -C os-clone integration   # a full copy on loop devices, both layouts (Dock
 The integration test builds a main system on loop devices, runs os-clone
 inside it, and checks the copy's fstab, resume, grub.cfg, the GRUB
 prefix, EFI files, banner, the refusals (data disk, running disk, missing
-disk, busy, running from the standby) and the hold after an update.
+disk, busy, running from the standby, no key or a wrong key on the
+standby) and the hold after an update.
 It then runs from the standby and rebuilds the main system with
 `--reverse` on empty loop disks: the refusals, a dry run, the new main's
 fstab, grub.cfg and files, and that copies from it pause until resumed.

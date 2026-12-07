@@ -88,8 +88,11 @@ class Temp(unittest.TestCase):
         for name in ("CONFIG", "ENGINE_STATUS", "ENGINE_LOCK", "WATCH_STATE",
                      "OMV_DEFAULTS", "BOOT_ID", "CMDLINE", "PAUSE_STATE",
                      "ENGINE_STARTED", "ENGINE_STAMP", "ENGINE_CHANGES",
-                     "ENGINE_REBUILT", "BOOT_STATE"):
+                     "ENGINE_REBUILT", "BOOT_STATE", "ENGINE_KEY_DIGEST"):
             self.patch(name, os.path.join(self.tmp, name.lower()))
+        # A standby that Clone now has confirmed (engine contract).
+        with open(ssd.ENGINE_KEY_DIGEST, "w") as f:
+            f.write("0" * 64 + "\n")
         self.patch("EFI_DIR", self.tmp)  # exists: UEFI
         self.patch("next_scheduled_run", lambda: None)
         self.patch("read_boot_order", lambda: None)
@@ -404,6 +407,29 @@ class TestStatus(Temp):
         self.put_status(result="failed", exit=1, last_clone=self.NOW - 60)
         self.assertEqual(self.status()["state"], "failed")
 
+    def test_unconfirmed_until_clone_now(self):
+        # A new standby, or the update that brought the standby's key:
+        # automatic copies write nothing until Clone now.
+        self.fake_engine()
+        os.remove(ssd.ENGINE_KEY_DIGEST)
+        self.put_status(result="ok", last_clone=self.NOW - 60)
+        st = self.status()
+        self.assertEqual((st["state"], st["unconfirmed"]),
+                         ("unconfirmed", "first"))
+        self.assertTrue(st["can_clone"])
+        self.assertEqual(self.status([system_disk()])["state"], "missing")
+        self.assertEqual(self.status(serial="")["unconfirmed"], "")
+
+    def test_unrecognised_standby_refused(self):
+        self.fake_engine()
+        self.put_status(result="refused", exit=ssd.EXIT_UNCONFIRMED,
+                        trigger="timer", last_clone=self.NOW - 86400)
+        st = self.status()
+        self.assertEqual((st["state"], st["unconfirmed"]),
+                         ("unconfirmed", "refused"))
+        self.put_status(result="ok", exit=0, last_clone=self.NOW - 60)
+        self.assertEqual(self.status()["state"], "ok")
+
     def test_missing_standby(self):
         self.fake_engine()
         st = self.status([system_disk()])
@@ -516,6 +542,16 @@ class TestAptHook(Temp):
         for code in (1, 4, 5, 6):
             self.fake_engine(code)
             self.assertEqual(self.hook(), 1, code)
+
+    def test_unrecognised_standby_lets_apt_go_ahead(self):
+        # Nothing was written and the device may not be the standby: say
+        # so, never "the clone FAILED ... still holds the previous copy".
+        self.fake_engine(ssd.EXIT_UNCONFIRMED)
+        self.assertEqual(self.hook(), 0)
+        said = sys.stderr.getvalue()
+        self.assertIn("NO COPY was made", said)
+        self.assertNotIn("FAILED", said)
+        self.assertNotIn("previous copy", said)
 
     def test_override(self):
         self.fake_engine(1)
@@ -687,6 +723,21 @@ class TestWatch(Temp):
         self.put_status(result="failed", exit=1, finished=self.NOW + 60,
                         last_clone=self.NOW - 86400)
         self.assertEqual(len(self.watch(self.NOW + 120)), 1)
+
+    def test_unrecognised_standby_mailed_once(self):
+        self.put_status(result="refused", exit=ssd.EXIT_UNCONFIRMED,
+                        trigger="timer", finished=self.NOW - 60,
+                        last_clone=self.NOW - 3600)
+        self.assertEqual(len(self.watch()), 1)
+        self.assertIn("NOT written", self.mails[0])
+        self.assertEqual(self.watch(self.NOW + 86400), [])
+        # A good Clone now ends it; the next refusal is a new event.
+        self.put_status(result="ok", exit=0, finished=self.NOW + 90000,
+                        last_clone=self.NOW + 90000)
+        self.assertEqual(self.watch(self.NOW + 90060), [])
+        self.put_status(result="refused", exit=ssd.EXIT_UNCONFIRMED,
+                        finished=self.NOW + 99000, last_clone=self.NOW + 90000)
+        self.assertEqual(len(self.watch(self.NOW + 99060)), 1)
 
     def test_stale_mailed_daily(self):
         self.put_status(result="ok", last_clone=self.NOW - 5 * 86400,

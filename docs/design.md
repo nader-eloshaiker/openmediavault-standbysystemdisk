@@ -122,6 +122,40 @@ A mistake in the UI must never let a data disk become the standby.
   helper offers at that moment.
 - os-clone repeats its own checks before writing (engine contract).
 
+## A serial number is not proof
+
+The standby is found by serial number, and any USB device can report any
+serial number. If the standby fails or is taken out, a device that
+reports its serial (empty, or with the standby's labels) would pass every
+check above, and the next scheduled or pre-update copy would write the
+whole system to it: `/etc/shadow`, SSH host keys, the OMV settings.
+(Security scan of 2026-12-07, finding F3.)
+
+So the admin's click is the proof, and the standby carries a key:
+
+- Every good **Clone now** leaves a new random key on the standby (and
+  its stick). The main system keeps only the key's SHA-256.
+- Scheduled and pre-update copies write only to a standby that holds that
+  key. They never prepare an empty device. Anything else stops with
+  os-clone exit 11, before a disk is written.
+- **Strict, on purpose.** The first copy to a new standby, and the first
+  copy after the update that brought the key, must be Clone now. A
+  one-time "trust what is there" step was turned down: it would reopen the
+  gap for exactly the case of a standby that is missing at the update.
+  A recorded partition-table id was turned down too: any local user can
+  read it from udev, so a device can copy it.
+- **apt goes ahead** on exit 11, with a warning that no copy was made.
+  Nothing was written and the device may not be the standby at all, so
+  stopping apt would only let a stranger's device block updates.
+- The Status page says why no copy is made and what to do; the watcher
+  mails once. The text warns that Clone now writes the whole system to
+  the device, so the admin checks model, serial number and size first,
+  and does not click it for a standby they did not change.
+- A dry run reads no disk, so it cannot check the key; it stops only on
+  what it knows without one (no digest, an empty device).
+- `--reverse` gives the rebuilt main system the digest of the standby it
+  runs from, so copies go on to it once resumed.
+
 ## Running from the standby
 
 The standby is a full copy, including this plugin, its settings and its

@@ -84,6 +84,13 @@ holding a file system OMV knows about, too small, or simply not empty. A
 disk is offered only if it is **empty** or already holds an earlier copy,
 and choosing a new one means typing its serial number to confirm.
 
+A serial number is easy to fake, though: a USB gadget can report any
+number it likes. So the first copy to a new standby is always yours to
+start, with **Clone now**. It leaves a secret key on the standby, and the
+nightly copies and the copies before updates write only to a disk that
+holds it. If your standby dies and something else turns up with its
+serial number, it gets nothing, and the Status page tells you.
+
 ![The Disks page: every disk, and why it can or cannot hold the copy](images/disks.png)
 
 ## When the NAS starts from the copy

@@ -1071,5 +1071,239 @@ class TestMounts(unittest.TestCase):
                 oc.private_work()
 
 
+KEY_A = "a" * 64
+KEY_B = "b" * 64
+
+
+class TestStandbyKey(unittest.TestCase):
+    """F3: a device can report any serial number, so a scheduled or
+    pre-update copy writes only to a standby holding the key that the last
+    copy started by hand left on it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = self.tmp.name
+        p = unittest.mock.patch.object(
+            oc, "KEY_DIGEST", "/main/var/lib/os-clone/standby-key.sha256")
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+        self.read = []
+
+    def keep(self, key):
+        oc.save_digest(key, self.t)
+        oc.KEY_DIGEST = self.t + oc.KEY_DIGEST
+
+    def fake_standby(self, keys):
+        """standby_key reads keys[(device, rel)]; records each read."""
+        def standby_key(dev, rel):
+            self.read.append((dev, rel))
+            return keys.get((dev, rel))
+        p = unittest.mock.patch.object(oc, "standby_key", standby_key)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def confirm(self, trigger="timer", split=True, states=None,
+                dry_run=False):
+        n = nodes(MAIN_ROOT, MAIN_STICK, copy_stick(), copy_disk())
+        boot = n["/dev/sdc"] if split else None
+        states = states or ({"root": "copy", "boot": "copy"} if split
+                            else {"root": "copy"})
+        with unittest.mock.patch.object(oc, "say"):
+            oc.confirm_standby(trigger, states, n, boot, n["/dev/sdd"],
+                               dry_run)
+
+    def refused(self, **kw):
+        with self.assertRaises(oc.Stop) as c:
+            self.confirm(**kw)
+        self.assertEqual(c.exception.code, oc.E_UNCONFIRMED)
+        self.assertIn("nothing was written", c.exception.message)
+        return c.exception.message
+
+    def test_write_and_read(self):
+        oc.write_key(self.t, oc.KEY, KEY_A)
+        path = self.t + oc.KEY
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        self.assertEqual(oc.read_key(self.t, oc.KEY), KEY_A)
+        oc.write_key(self.t, oc.KEY, KEY_B)     # a new copy: a new key
+        self.assertEqual(oc.read_key(self.t, oc.KEY), KEY_B)
+        self.assertFalse(os.path.exists(path + ".new"))
+        self.assertIsNone(oc.read_key(self.t, oc.BOOT_KEY))
+
+    def test_only_a_plain_file_of_64_hex_digits(self):
+        path = self.t + oc.KEY
+        os.makedirs(os.path.dirname(path))
+        for text in ("", KEY_A[:63], KEY_A + "0", KEY_A.upper(),
+                     "g" * 64, KEY_A + "\n\n", " " + KEY_A):
+            with open(path, "w") as f:
+                f.write(text)
+            self.assertIsNone(oc.read_key(self.t, oc.KEY), repr(text))
+        os.remove(path)
+        os.mkfifo(path)                 # never waits on a pipe
+        self.assertIsNone(oc.read_key(self.t, oc.KEY))
+
+    def test_no_symlink_is_followed(self):
+        elsewhere = os.path.join(self.t, "elsewhere")
+        os.makedirs(elsewhere)
+        with open(os.path.join(elsewhere, "standby-key"), "w") as f:
+            f.write(KEY_A)
+        root = os.path.join(self.t, "standby")
+        os.makedirs(root + "/var/lib")
+        os.symlink(elsewhere, root + "/var/lib/os-clone")
+        self.assertIsNone(oc.read_key(root, oc.KEY))
+        with self.assertRaises(OSError):
+            oc.write_key(root, oc.KEY, KEY_B)
+        os.remove(root + "/var/lib/os-clone")
+        os.makedirs(root + "/var/lib/os-clone")
+        os.symlink(os.path.join(elsewhere, "standby-key"), root + oc.KEY)
+        self.assertIsNone(oc.read_key(root, oc.KEY))
+        oc.write_key(root, oc.KEY, KEY_B)       # replaces the link itself
+        self.assertFalse(os.path.islink(root + oc.KEY))
+        with open(os.path.join(elsewhere, "standby-key")) as f:
+            self.assertEqual(f.read(), KEY_A)
+
+    def test_digest(self):
+        self.assertIsNone(oc.read_digest(self.t))
+        oc.save_digest(KEY_A, self.t)
+        self.assertEqual(oc.read_digest(self.t), oc.key_digest(KEY_A))
+        with open(self.t + oc.KEY_DIGEST) as f:
+            self.assertNotIn(KEY_A, f.read())
+        with open(self.t + oc.KEY_DIGEST, "w") as f:
+            f.write("not a digest\n")
+        self.assertIsNone(oc.read_digest(self.t))
+        self.assertTrue(oc.key_matches(KEY_A, oc.key_digest(KEY_A)))
+        self.assertFalse(oc.key_matches(KEY_B, oc.key_digest(KEY_A)))
+        self.assertFalse(oc.key_matches(None, oc.key_digest(KEY_A)))
+        self.assertFalse(oc.key_matches(KEY_A, None))
+
+    def test_clone_now_needs_no_key(self):
+        self.fake_standby({})
+        self.confirm("manual", states={"root": "empty", "boot": "empty"})
+        self.assertEqual(self.read, [])
+
+    def test_no_digest_refused_without_reading_the_standby(self):
+        # A new standby, or an install updated from os-clone 0.1.
+        self.fake_standby({})
+        for trigger in ("timer", "apt"):
+            self.assertIn("Clone now", self.refused(trigger=trigger))
+        self.assertEqual(self.read, [])
+
+    def test_empty_device_never_prepared_automatically(self):
+        self.keep(KEY_A)
+        self.fake_standby({})
+        self.assertIn("is empty", self.refused(
+            states={"root": "empty", "boot": "copy"}))
+        self.assertIn("STICK-B", self.refused(
+            states={"root": "copy", "boot": "empty"}))
+        self.assertEqual(self.read, [])
+
+    def test_standby_with_its_key_is_written(self):
+        self.keep(KEY_A)
+        self.fake_standby({("/dev/sdd2", oc.KEY): KEY_A,
+                           ("/dev/sdc2", oc.BOOT_KEY): KEY_A})
+        self.confirm()
+        self.assertEqual(sorted(self.read), [("/dev/sdc2", oc.BOOT_KEY),
+                                             ("/dev/sdd2", oc.KEY)])
+
+    def test_single_layout_reads_only_the_disk(self):
+        self.keep(KEY_A)
+        self.fake_standby({("/dev/sdd2", oc.KEY): KEY_A})
+        self.confirm(split=False)
+        self.assertEqual(self.read, [("/dev/sdd2", oc.KEY)])
+
+    def test_a_device_with_the_serial_but_not_the_key_is_refused(self):
+        # The F3 exploit: the standby is gone, and a device that reports
+        # its serial and carries its labels is connected instead.
+        self.keep(KEY_A)
+        for keys in ({}, {("/dev/sdd2", oc.KEY): KEY_B,
+                          ("/dev/sdc2", oc.BOOT_KEY): KEY_A},
+                     {("/dev/sdd2", oc.KEY): KEY_A},
+                     {("/dev/sdd2", oc.KEY): KEY_A,
+                      ("/dev/sdc2", oc.BOOT_KEY): KEY_B}):
+            self.fake_standby(keys)
+            self.assertIn("may be another device", self.refused())
+
+    def test_dry_run_reads_no_disk(self):
+        self.keep(KEY_A)
+        self.fake_standby({})
+        self.confirm(dry_run=True)
+        self.assertEqual(self.read, [])
+        oc.KEY_DIGEST = self.t + "/nothing"
+        self.refused(dry_run=True)      # known without a disk
+        self.assertEqual(self.read, [])
+
+    def test_key_read_with_the_standby_mounted_read_only(self):
+        cmds, checked = [], []
+        with unittest.mock.patch.object(oc, "private_work"), \
+                unittest.mock.patch.object(oc, "not_held", checked.append), \
+                unittest.mock.patch.object(oc, "run", cmds.append), \
+                unittest.mock.patch.object(oc.os, "makedirs"), \
+                unittest.mock.patch.object(oc.os.path, "ismount",
+                                           return_value=False), \
+                unittest.mock.patch.object(oc, "read_key",
+                                           return_value=KEY_A), \
+                unittest.mock.patch.object(oc.subprocess, "run") as umount:
+            umount.return_value.returncode = 0
+            self.assertEqual(oc.standby_key("/dev/sdd2", oc.KEY), KEY_A)
+        self.assertEqual(cmds, [["mount", "-o", "nosuid,nodev", "-o", "ro",
+                                 "-o", "noexec", "/dev/sdd2", oc.TARGET]])
+        self.assertEqual(checked, [])
+        umount.assert_called_once_with(["umount", oc.TARGET])
+
+    def test_key_never_copied_between_systems(self):
+        # On the standby's / it is under /var/lib/os-clone, left out (and so
+        # kept) by every copy; on its /boot it is left out by name.
+        self.assertTrue(oc.KEY.startswith("/var/lib/os-clone/"))
+        self.assertTrue(oc.KEY_DIGEST.endswith("/var/lib/os-clone/"
+                                               "standby-key.sha256"))
+        self.assertIn("/var/lib/os-clone/*", oc.ROOT_EXCLUDES)
+        calls = []
+        m = unittest.mock.Mock()
+        with unittest.mock.patch.object(oc, "rsync",
+                                        lambda a, s, d: calls.append(a) or 0), \
+                unittest.mock.patch.object(oc, "say"):
+            oc.copy_system(m, {"root": {"name": "r"}, "boot": {"name": "b"},
+                               "esp": {"name": "e"}}, True, ())
+        self.assertIn(["--exclude", oc.BOOT_KEY],
+                      [calls[1][i:i + 2] for i in range(len(calls[1]))])
+
+    def test_refusal_is_exit_11_and_lets_apt_go_ahead(self):
+        self.assertEqual(oc.E_UNCONFIRMED, 11)
+        self.assertEqual(oc.RESULT[oc.E_UNCONFIRMED], "refused")
+        with unittest.mock.patch.object(oc, "platform_problem",
+                                        return_value=""), \
+                unittest.mock.patch.object(oc.subprocess, "run") as r, \
+                unittest.mock.patch.object(oc, "say"):
+            for rc, want in ((oc.E_UNCONFIRMED, 0), (oc.E_TARGET, 4)):
+                r.return_value.returncode = rc
+                self.assertEqual(oc.apt_hook(), want)
+
+    def test_check_reports_an_unconfirmed_standby(self):
+        old, oc.TARGET = oc.TARGET, self.t
+        try:
+            single, split = {"boot": None}, {"boot": {"name": "/dev/sdc2"}}
+            self.assertIn("Clone now", oc.key_problems(single)[0])
+            self.keep(KEY_A)
+            self.assertIn("does not hold", oc.key_problems(single)[0])
+            oc.write_key(self.t, oc.KEY, KEY_A)
+            self.assertEqual(oc.key_problems(single), [])
+            os.mkdir(self.t + "/boot")     # where the stick is mounted
+            self.assertIn("does not hold", oc.key_problems(split)[0])
+            oc.write_key(self.t + "/boot", oc.BOOT_KEY, KEY_A)
+            self.assertEqual(oc.key_problems(split), [])
+        finally:
+            oc.TARGET = old
+
+    def test_rebuilt_main_trusts_the_standby_it_came_from(self):
+        with unittest.mock.patch.object(oc, "TARGET", self.t), \
+                unittest.mock.patch.object(oc, "point_at"), \
+                unittest.mock.patch.object(oc, "read_key",
+                                           return_value=KEY_A) as rk:
+            oc.fix_main({}, {}, {})
+        rk.assert_called_once_with("/", oc.KEY)
+        self.assertEqual(oc.read_digest(self.t), oc.key_digest(KEY_A))
+        self.assertFalse(os.path.exists(self.t + oc.KEY))
+
+
 if __name__ == "__main__":
     unittest.main()

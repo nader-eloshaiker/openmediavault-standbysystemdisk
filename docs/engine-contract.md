@@ -22,6 +22,8 @@ and the labels the helper looks for match what os-clone reads and makes.
 | Changes since the last good copy | `/var/lib/os-clone/changes.json` (JSON: `fingerprint`, `since` (Unix time the system last changed), `areas` [list]); absent when the system is as copied | os-clone: every run and `--note-changes` |
 | Lock while running | `/run/os-clone-lock/lock` (directory mode 0700, file mode 0600, both root's) | os-clone |
 | The standby was started | `/var/lib/os-clone/standby-started` (on the standby's own `/`; first line: Unix time) | the plugin's watcher, while running from the standby |
+| The standby's key | `/var/lib/os-clone/standby-key` on the standby's own `/` and, split layout, `/os-clone-standby-key` on its `/boot` (the stick): 64 random hex digits and a newline, mode 0600, root's | os-clone: a new key after each good `--trigger manual` copy |
+| Digest of the standby's key | `/var/lib/os-clone/standby-key.sha256` on the main system (the SHA-256 of the 64 hex digits, as 64 hex digits); absent until the first good `--trigger manual` copy | os-clone: after each good `--trigger manual` copy; `--reverse` writes the running standby's onto the new main |
 | A main system rebuilt from a started standby | `/var/lib/os-clone/rebuilt` (on the new main's `/`; first line: Unix time the standby was started, 0 if unknown) | `os-clone --reverse`; the plugin pauses copies when it finds it, then deletes it |
 
 A different tool path can be set with
@@ -34,11 +36,11 @@ tests on a VM.
 | Plugin runs | Meaning |
 |-|-|
 | `os-clone --trigger manual` | Clone now, started from the web UI |
-| `os-clone --trigger timer` | Scheduled clone (`standbysystemdisk-clone.timer`) |
-| `os-clone --trigger apt` | Clone before dpkg changes packages (apt hook) |
-| `os-clone --check` | Check the standby without writing to it |
+| `os-clone --trigger timer` | Scheduled clone (`standbysystemdisk-clone.timer`); writes only to a standby that holds its key (exit 11) |
+| `os-clone --trigger apt` | Clone before dpkg changes packages (apt hook); writes only to a standby that holds its key (exit 11) |
+| `os-clone --check` | Check the standby without writing to it; a missing digest or key is a problem (exit 8) |
 | `os-clone --trigger ... --overwrite-started` | Copy even if the standby was started since the last copy (after the admin resumed copies) |
-| `os-clone --dry-run` | Show what a copy would do; writes nothing (for people, not the plugin) |
+| `os-clone --dry-run` | Show what a copy would do; writes nothing and mounts nothing (for people, not the plugin). With `--trigger timer` or `apt` it stops with exit 11 when it knows without reading a disk: no digest, or an empty standby device |
 | `os-clone --booted-from-standby` | Exit 0 when running from the standby |
 | `os-clone --note-changes` | Hourly, from the watcher: update `changes.json`; writes no disk, never copies. Exit 6 when a run holds the lock |
 | `os-clone --boot-order --dry-run` | Once per start (from the watcher) and after each good copy, with `NVRAM="yes"`: on the main system, exit 0 when the firmware boot order starts the main system first and the standby second, else exit 8 with `Problem: ...` lines. Writes nothing |
@@ -63,7 +65,9 @@ order (an `OMV main` entry for another ESP is removed). Its status file
 run has `mode` `reverse` and an empty `trigger`; `last_clone` is
 unchanged. The new main gets the rebuilt mark, so the plugin pauses
 copies as soon as it runs there; the standby keeps its started mark, so
-a copy made without the plugin stops too (exit 10).
+a copy made without the plugin stops too (exit 10). The new main gets
+the digest of the running standby's key, so it trusts the standby it was
+rebuilt from; neither key file is copied to it.
 
 Output goes to stdout and stderr as plain lines. The web UI shows them
 live in the Clone now and Check dialogs, and apt shows them in its log.
@@ -151,7 +155,7 @@ including refused and skipped ones:
 | `trigger` | `manual`, `timer` or `apt`; empty for `--check` and `--reverse` |
 | `started`, `finished` | Unix times |
 | `exit` | the exit status below |
-| `result` | `ok`, `failed`, `refused` (exit 3, 4, 5 or 9) or `skipped` (exit 6 or 7) |
+| `result` | `ok`, `failed` (exit 1, 2, 5 or 8), `refused` (exit 3, 4, 9, 10 or 11) or `skipped` (exit 6 or 7) |
 | `message` | one line for people: what happened or what went wrong |
 | `bytes` | bytes copied by this run (0 for a check) |
 | `booted_from` | serial number of the disk that holds the running `/` |
@@ -166,7 +170,9 @@ or when both `last_clone` and a newer `last_unchanged` are older than the
 limit set on the Settings page. With `settled`, it shows the waiting
 changes from `changes.json`. It mails a failure when
 `result` is `failed` and `finished` is newer than the last failure it
-mailed.
+mailed. When the last run exited 11, or when the digest is missing, it
+shows that automatic copies wait for Clone now; it mails once when a
+scheduled or pre-update run exited 11 with the digest present.
 
 ## Exit statuses
 
@@ -183,6 +189,7 @@ mailed.
 | 8 | `--check` found problems | — |
 | 9 | this system's layout is not supported, or it is not an x86-64 PC started in UEFI mode (checked before any disk is written) | apt stops for a layout problem; on a non-x86-64 or BIOS machine the apt hook lets apt go ahead |
 | 10 | refused: the standby was started since the last copy (it holds `/var/lib/os-clone/standby-started`); nothing written. The plugin pauses copies until the admin resumes them | apt goes ahead |
+| 11 | refused, `--trigger timer` or `apt` only: the standby is not confirmed. There is no digest of its key yet (no good `--trigger manual` copy since os-clone 0.2.0), a standby device is empty, or a device with the standby's serial number does not hold the key. Nothing written | apt goes ahead, with a warning that no copy was made |
 
 ## The lock
 
@@ -211,9 +218,16 @@ The plugin relies on these and does not check them again:
 - Split layout (ESP and `/boot` on a stick): the same, with the standby
   stick getting the ESP and `/boot` (labels `STANDBY_EFI`,
   `omv-standby-boot`) and the standby disk getting `/` and swap.
-- Disks are identified by serial number. No automatic run while booted
+- Disks are found by serial number. No automatic run while booted
   from the standby. Refuses a target that is mounted, too small, or holds
   anything other than a previous clone. One run per apt transaction.
+- A serial number is not proof: a USB device can report any. A scheduled
+  or pre-update run writes only to a standby that holds the key of the
+  last good `--trigger manual` copy; it never partitions an empty device.
+  It reads the key with the standby mounted read-only (`ro,noexec`) at
+  `/run/os-clone/target`, before anything is written, and follows no
+  symlink on the standby to reach it. Only `--trigger manual` writes to an
+  unconfirmed device: there the admin's click is the proof.
 - The standby is mounted only under `/run/os-clone`, which only root may
   enter (mode 0700; a symlink or another owner there stops the run), and
   every disk is mounted `nosuid,nodev`. A read-write mount of a partition

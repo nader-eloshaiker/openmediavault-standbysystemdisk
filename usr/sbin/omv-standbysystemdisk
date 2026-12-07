@@ -71,6 +71,10 @@ ENGINE_STAMP = "/etc/os-clone/standby-stamp"
 # When the system last changed since the last good copy, and where
 # (written by the engine; docs/engine-contract.md).
 ENGINE_CHANGES = "/var/lib/os-clone/changes.json"
+# The SHA-256 of the key the last copy started by hand (Clone now) left on
+# the standby. Without it, scheduled and pre-update copies write nothing
+# (engine exit 11).
+ENGINE_KEY_DIGEST = "/var/lib/os-clone/standby-key.sha256"
 EFI_DIR = "/sys/firmware/efi"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 CLONE_TIMER = "standbysystemdisk-clone.timer"
@@ -91,6 +95,7 @@ EXIT_ALREADY_DONE = 7
 EXIT_CHECK_PROBLEMS = 8
 EXIT_UNSUPPORTED = 9
 EXIT_STANDBY_STARTED = 10
+EXIT_UNCONFIRMED = 11
 
 # File systems that make a disk part of something else.
 MEMBER_FSTYPES = {"linux_raid_member", "zfs_member", "LVM2_member",
@@ -649,6 +654,16 @@ def status(devices=None, config=None, now=None, cmdline=None):
     running = lock_held()
     installed = engine_installed()
     paused = read_pause()
+    # Scheduled and pre-update copies write only to a standby that a copy
+    # started by hand confirmed: "first" when none has yet (a new standby,
+    # or the update that brought this rule), "refused" when the last one
+    # found a device that did not hold the standby's key.
+    unconfirmed = ""
+    if is_set and not on_standby:
+        if not os.path.exists(ENGINE_KEY_DIGEST):
+            unconfirmed = "first"
+        elif last and last.get("exit") == EXIT_UNCONFIRMED:
+            unconfirmed = "refused"
 
     if not info["supported"]:
         state = "unsupported"
@@ -666,6 +681,8 @@ def status(devices=None, config=None, now=None, cmdline=None):
         state = "running"
     elif not present:
         state = "missing"
+    elif unconfirmed:
+        state = "unconfirmed"
     elif last and last.get("result") == "failed":
         state = "failed"
     elif stale:
@@ -688,6 +705,7 @@ def status(devices=None, config=None, now=None, cmdline=None):
         "copywhen": config.get("copywhen", "settled"),
         "settledays": int(config.get("settledays", 2) or 2),
         "pending": pending,
+        "unconfirmed": unconfirmed,
         "hour": config["hour"],
         "aptclone": config["aptclone"],
         "staledays": config["staledays"],
@@ -965,6 +983,16 @@ def apt_hook(config=None, devices=None):
               "copy, so it is left alone and copies are paused. Packages "
               "change without a clone first.")
         return 0
+    if code == EXIT_UNCONFIRMED:
+        # Not a failed copy: nothing was written, and the device may not
+        # be the standby at all. Never stop apt for it.
+        print("\nStandby system disk: NO COPY was made before this update. "
+              "The device connected as\nthe standby was not confirmed as "
+              "this system's standby (see above), so nothing\nwas written to "
+              "it. Packages change without a clone first.\nOpen System > "
+              "Standby system disk > Status to see what to do.",
+              file=sys.stderr)
+        return 0
     print("\nStandby system disk: the clone FAILED (exit status %d), so no "
           "packages were changed.\nThe standby still holds the previous copy. "
           "To go ahead anyway, turn off 'Clone before updates' in\nSystem > "
@@ -985,6 +1013,20 @@ def send_mail(subject, body):
     except (OSError, subprocess.SubprocessError) as e:
         print("Cannot send notification: %s" % e, file=sys.stderr)
         return False
+
+
+UNCONFIRMED_MAIL = (
+    "A scheduled copy (or a copy before an update) found a device with the "
+    "standby's serial number, but it does not hold the key that the last "
+    "Clone now left on the standby. It may be another device that reports "
+    "the same serial number, so nothing was written to it. No automatic "
+    "copy is made until this is sorted out.\n\n"
+    "If you put in a new standby disk: open System > Standby system disk > "
+    "Status, check that the standby shown (model, serial number, size) is "
+    "that disk, then click Clone now.\n\n"
+    "If you did not change the standby: do NOT click Clone now. It writes "
+    "the whole system, with its passwords and keys, to the device. Find out "
+    "what is connected to the NAS first.")
 
 
 def describe_age(seconds):
@@ -1089,6 +1131,17 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
         if mail(subject, body):
             state["pause_mailed"] = st["paused_since"]
             sent.append(subject)
+
+    if config["enable"] and st.get("unconfirmed") == "refused":
+        if not state.get("unconfirmed_mailed"):
+            subject = "%s: the standby was NOT written: it was not " \
+                "recognised" % host
+            body = UNCONFIRMED_MAIL
+            if mail(subject, body):
+                state["unconfirmed_mailed"] = now
+                sent.append(subject)
+    else:
+        state.pop("unconfirmed_mailed", None)
 
     last = st["last_run"] or {}
     finished = int(last.get("finished") or 0)

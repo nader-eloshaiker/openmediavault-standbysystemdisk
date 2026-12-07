@@ -237,7 +237,8 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			"enginetext" => sprintf(gettext(
 				"The clone tool %s is not installed yet, so no copy can be made. The settings can be saved already."),
 				$st['engine'] ?? "os-clone"),
-			"problem" => in_array($st['state'] ?? "", ["failed", "stale", "missing"]),
+			"problem" => in_array($st['state'] ?? "", ["failed", "stale", "missing",
+				"unconfirmed"]),
 			"lastclone" => $this->lastCloneText($st),
 			"haspending" => !empty($st['pending']),
 			"pendingtext" => $this->pendingText($st),
@@ -300,6 +301,14 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 				"The clone tool %s is not installed, so no copy can be made."),
 				$st['engine'] ?? "os-clone");
 		}
+		if ("first" === ($st['unconfirmed'] ?? "") && empty($st['paused']) &&
+				!empty($st['enabled'])) {
+			$lines[] = gettext(
+				"Scheduled copies and copies before updates write only to a standby that Clone now has copied to, and this one has none yet: it is new, or the plugin was updated. Until then they copy nothing. Check that the standby shown below (model, serial number, size) is the disk you chose, then click Clone now.");
+		} elseif ("refused" === ($st['unconfirmed'] ?? "")) {
+			$lines[] = gettext(
+				"NOTHING WAS COPIED: the last automatic copy found a device with the standby's serial number that does not hold the key the last Clone now left on the standby. It may be another device that reports the same serial number. If you put in a new standby disk, check that the standby shown below (model, serial number, size) is that disk, then click Clone now. If you did not change the standby, do NOT click Clone now: it writes the whole system, with its passwords and keys, to the device. Find out what is connected to the NAS first.");
+		}
 		if (in_array($state, ["failed", "stale", "missing"])) {
 			$lines[] = gettext(
 				"The last copy failed, the standby disk is missing, or the copy is out of date: the standby may not hold a recent, startable system. See Last run below.");
@@ -332,7 +341,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		$colour = [
 			"ok" => $good, "running" => $good, "stale" => $warn,
 			"failed" => $bad, "missing" => $bad, "onstandby" => $bad,
-			"paused" => $warn,
+			"paused" => $warn, "unconfirmed" => $warn,
 		][$state] ?? $grey;
 		$rows = [[
 			"label" => gettext("Standby copy"),
@@ -631,6 +640,10 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			return gettext("The last run FAILED");
 		case "missing":
 			return gettext("A standby device is NOT CONNECTED");
+		case "unconfirmed":
+			return ("refused" === ($st['unconfirmed'] ?? "")) ?
+				gettext("NOT COPIED: the standby was not recognised") :
+				gettext("Waiting for Clone now: no automatic copies yet");
 		case "onstandby":
 			return gettext("Running from the STANDBY disk");
 		case "disabled":

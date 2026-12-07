@@ -39,8 +39,17 @@ that writes a disk or reboots the VM.
    refused. Add a third disk with an ext4 file system: it is refused as
    holding data. Choose the second disk: the serial confirmation appears;
    a wrong serial is refused; the right one saves. Apply.
-2. **Clone now.** The dialog shows os-clone's output; Status turns *Up to
-   date*; the dashboard tile is green.
+2. **Clone now.** Before it, Status says *Waiting for Clone now* and
+   `systemctl start standbysystemdisk-clone.service` writes nothing
+   (exit 11). The dialog shows os-clone's output; Status turns *Up to
+   date*; the dashboard tile is green. `--check` passes; the standby holds
+   `/var/lib/os-clone/standby-key` (mode 0600), the main system only
+   `standby-key.sha256`.
+   **Not the standby.** Mount the standby, change one digit of its key,
+   unmount: the scheduled run writes nothing (exit 11), Status says *NOT
+   COPIED: the standby was not recognised*, one mail comes, and `apt-get
+   install --reinstall nano` goes ahead with *NO COPY was made*. Clone now
+   puts it right.
 3. **Boot the standby** from the firmware boot menu (*OMV standby*):
    - the login banner says `STANDBY CLONE from <date>`;
    - the Status page warns at the top; Clone now is disabled;

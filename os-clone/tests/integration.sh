@@ -117,6 +117,16 @@ say "Dry run"
 expect 0 --dry-run
 [ -z "$(lsblk -no FSTYPE "$SBROOT" | tr -d ' \n')" ] || fail "dry run wrote"
 
+say "Before Clone now, automatic copies write nothing"
+expect 11 --dry-run --trigger timer
+expect 11 --trigger timer
+expect 11 --trigger apt
+expect 0 --apt-hook                 # apt goes ahead without a copy
+[ -z "$(lsblk -no FSTYPE "$SBROOT" | tr -d ' \n')" ] || fail "an automatic run prepared the empty standby"
+[ -z "$(lsblk -no FSTYPE "$SBSTICK" | tr -d ' \n')" ] || fail "an automatic run prepared the empty stick"
+python3 -c 'import json; s=json.load(open("/m/var/lib/os-clone/status.json")); assert s["exit"]==11 and s["result"]=="refused", s' \
+    || fail "status after a refusal"
+
 say "Refuse a disk with data"
 sed -i 's/M2-TWO/OTHER-1/' /m/etc/os-clone/os-clone.conf
 out=$(oc --trigger manual || true); echo "$out"
@@ -157,6 +167,28 @@ expect 0 --trigger manual
 umount /m/var/log
 python3 -c 'import json,sys; s=json.load(open("/m/var/lib/os-clone/status.json")); print(s); assert s["result"]=="ok" and s["last_clone"]' \
     || fail "status"
+
+say "Clone now leaves the standby's key; the main system keeps its digest"
+KEYFILE=/var/lib/os-clone/standby-key
+DIGEST=/m/var/lib/os-clone/standby-key.sha256
+mount -o ro "$(blkid -L omv-standby)" /c
+KEY=$(cat /c$KEYFILE)
+[[ "$KEY" =~ ^[0-9a-f]{64}$ ]] || fail "no key on the standby"
+[ "$(stat -c %a /c$KEYFILE)" = 600 ] || fail "the key is readable by others"
+umount /c
+[ "$(printf %s "$KEY" | sha256sum | cut -d' ' -f1)" = "$(cat $DIGEST)" ] \
+    || fail "the digest does not match the key"
+if [ "$LAYOUT" = split ]; then
+    mount -o ro "$(blkid -L omv-standby-boot)" /c
+    [ "$(cat /c/os-clone-standby-key)" = "$KEY" ] || fail "no key on the stick"
+    umount /c
+fi
+test ! -e /m$KEYFILE || fail "the key is on the main system"
+test ! -e /m/boot/os-clone-standby-key || fail "the key is on the main /boot"
+expect 0 --trigger timer            # the confirmed standby is written
+mount -o ro "$(blkid -L omv-standby)" /c
+[ "$(cat /c$KEYFILE)" = "$KEY" ] || fail "a scheduled copy changed the key"
+umount /c
 
 say "Check"
 expect 0 --check
@@ -213,6 +245,44 @@ rm /m/root/gone-next-time
 expect 0 --trigger manual
 mount -o ro "$(blkid -L omv-standby)" /c
 test ! -e /c/root/gone-next-time || fail "deleted file kept"
+umount /c
+
+say "A device with the standby's serial but not its key is left alone"
+mount "$(blkid -L omv-standby)" /c
+KEY=$(cat /c$KEYFILE)
+printf '%064d\n' 0 > /c$KEYFILE
+touch /c/root/not-for-a-stranger
+umount /c
+expect 0 --dry-run --trigger timer   # a dry run reads no disk, so cannot tell
+expect 11 --trigger timer
+expect 11 --trigger apt
+expect 0 --apt-hook
+expect 8 --check
+mount "$(blkid -L omv-standby)" /c
+test -e /c/root/not-for-a-stranger || fail "a device without the key was written"
+printf '%s\n' "$KEY" > /c$KEYFILE
+umount /c
+if [ "$LAYOUT" = split ]; then
+    mount "$(blkid -L omv-standby-boot)" /c
+    rm /c/os-clone-standby-key
+    umount /c
+    expect 11 --trigger timer       # the stick needs the key too
+    mount "$(blkid -L omv-standby-boot)" /c
+    printf '%s\n' "$KEY" > /c/os-clone-standby-key
+    umount /c
+fi
+expect 0 --trigger timer            # its key back: written again
+mount -o ro "$(blkid -L omv-standby)" /c
+test ! -e /c/root/not-for-a-stranger || fail "the standby was not written"
+umount /c
+
+say "Without the digest, only Clone now writes"
+rm $DIGEST
+expect 11 --trigger timer
+expect 0 --trigger manual
+expect 0 --trigger timer
+mount -o ro "$(blkid -L omv-standby)" /c
+[ "$(cat /c$KEYFILE)" != "$KEY" ] || fail "Clone now did not make a new key"
 umount /c
 
 say "Settled copies: a change is copied once the system stays the same"
@@ -345,6 +415,7 @@ sbexpect 0 --reverse --to NEW-ROOT $TOBOOT --dry-run
 [ ! -e "${NEWROOT}p1" ] || fail "dry run partitioned"
 
 say "--reverse rebuilds the main system"
+SBKEY=$(cat /s$KEYFILE)
 sbexpect 0 --reverse --to NEW-ROOT $TOBOOT
 python3 -c 'import json; s=json.load(open("/s/var/lib/os-clone/status.json")); print(s); assert s["mode"]=="reverse" and s["result"]=="ok"' \
     || fail "status after --reverse"
@@ -371,6 +442,10 @@ grep -q "^UUID=$(uuid "$NROOT") / " /n/etc/fstab || fail "fstab: new /"
 grep -q "^UUID=$(uuid "$NESP") /boot/efi " /n/etc/fstab || fail "fstab: new ESP"
 [ "$LAYOUT" = single ] || grep -q "^UUID=$(uuid "$NBOOT") /boot " /n/etc/fstab || fail "fstab: new /boot"
 [ -f /n/var/lib/os-clone/rebuilt ] || fail "no rebuilt mark on the new main"
+[ "$(printf %s "$SBKEY" | sha256sum | cut -d' ' -f1)" = "$(cat /n/var/lib/os-clone/standby-key.sha256)" ] \
+    || fail "the new main does not trust the standby it came from"
+test ! -e /n$KEYFILE || fail "the standby's key is on the new main"
+test ! -e /n/boot/os-clone-standby-key || fail "the standby's key is on the new main /boot"
 [ ! -e /n/var/lib/os-clone/standby-started ] || fail "the new main has the started mark"
 for l in omv-standby STANDBY_EFI standby-swap ${BOOTFS:+omv-standby-boot}; do
     u=$(uuid "$(blkid -L "$l")")

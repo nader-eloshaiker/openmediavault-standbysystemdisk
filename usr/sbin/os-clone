@@ -37,6 +37,7 @@ import errno
 import fcntl
 import glob
 import hashlib
+import hmac
 import json
 import os
 import platform
@@ -49,7 +50,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 CONF = os.environ.get("OS_CLONE_CONF", "/etc/os-clone/os-clone.conf")
 STATUS = "/var/lib/os-clone/status.json"
@@ -66,6 +67,18 @@ STARTED = "/var/lib/os-clone/standby-started"
 # started (first line: Unix time it was started, 0 if unknown). The plugin
 # pauses copies when it finds it, then deletes it.
 REBUILT = "/var/lib/os-clone/rebuilt"
+# The standby's key: 64 random hex digits that a copy started by hand
+# (--trigger manual, Clone now) leaves on the standby, at KEY on its / and,
+# in the split layout, at BOOT_KEY on its /boot (the stick). The main
+# system keeps only the key's SHA-256, at KEY_DIGEST. A scheduled or
+# pre-update copy writes only to a standby that holds the key (else exit
+# 11): any device can report the standby's serial number (a USB gadget
+# can), so the serial alone does not show that it is the standby. Only
+# root can read the key; it is never copied from one system to another.
+KEY = "/var/lib/os-clone/standby-key"
+BOOT_KEY = "/os-clone-standby-key"
+KEY_DIGEST = "/var/lib/os-clone/standby-key.sha256"
+KEY_OK = re.compile(r"[0-9a-f]{64}")
 WORK = "/run/os-clone"
 TARGET = WORK + "/target"
 # / is copied from a read-only bind view of it: that shows what is on the
@@ -76,11 +89,12 @@ SOURCE = WORK + "/source"
 # Exit statuses (docs/engine-contract.md).
 E_OK, E_FAIL, E_USAGE, E_STANDBY, E_TARGET = 0, 1, 2, 3, 4
 E_MISSING, E_BUSY, E_SKIP, E_CHECK, E_LAYOUT = 5, 6, 7, 8, 9
-E_STARTED = 10
+E_STARTED, E_UNCONFIRMED = 10, 11
 RESULT = {E_OK: "ok", E_FAIL: "failed", E_USAGE: "failed",
           E_STANDBY: "refused", E_TARGET: "refused", E_MISSING: "failed",
           E_BUSY: "skipped", E_SKIP: "skipped", E_CHECK: "failed",
-          E_LAYOUT: "refused", E_STARTED: "refused"}
+          E_LAYOUT: "refused", E_STARTED: "refused",
+          E_UNCONFIRMED: "refused"}
 
 # Labels of the standby's file systems. A disk holding exactly these is
 # "an earlier copy" and may be written again; anything else is refused.
@@ -942,6 +956,171 @@ def mail_root(subject, body):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+# --- The standby's key ----------------------------------------------------
+
+def _open_dir(root, rel, create=False):
+    """A descriptor of the folder root + rel, reached one name at a time
+    without following a symlink below root (the standby's files are not
+    trusted). create: make missing folders (mode 0755)."""
+    fd = os.open(root or "/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for name in [n for n in rel.split("/") if n]:
+            if create:
+                try:
+                    os.mkdir(name, 0o755, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            sub = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                          dir_fd=fd)
+            os.close(fd)
+            fd = sub
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def read_key(root, rel):
+    """The key at root + rel, or None when there is none, or it is not a
+    regular file holding 64 hex digits (and a newline). Reads no symlink,
+    and never waits on a pipe."""
+    folder, name = os.path.split(rel)
+    try:
+        dfd = _open_dir(root, folder)
+    except OSError:
+        return None
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=dfd)
+    except OSError:
+        return None
+    finally:
+        os.close(dfd)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 65:
+            return None
+        data = os.read(fd, 66)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    text = data.decode("ascii", "replace")
+    if text.endswith("\n"):
+        text = text[:-1]
+    return text if KEY_OK.fullmatch(text) else None
+
+
+def write_key(root, rel, key):
+    """Put the key at root + rel, mode 0600, without following a symlink
+    below root."""
+    folder, name = os.path.split(rel)
+    dfd = _open_dir(root, folder, create=True)
+    try:
+        tmp = name + ".new"
+        try:
+            os.unlink(tmp, dir_fd=dfd)
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=dfd)
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, (key + "\n").encode("ascii"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, name, src_dir_fd=dfd, dst_dir_fd=dfd)
+    finally:
+        os.close(dfd)
+
+
+def key_digest(key):
+    return hashlib.sha256(key.encode("ascii")).hexdigest()
+
+
+def read_digest(root=""):
+    """The SHA-256 of the standby's key, as this system keeps it, or None
+    (no copy started by hand since os-clone 0.2.0, or a damaged file)."""
+    try:
+        with open(root + KEY_DIGEST) as f:
+            text = f.read(100).strip()
+    except OSError:
+        return None
+    return text if KEY_OK.fullmatch(text) else None
+
+
+def save_digest(key, root=""):
+    path = root + KEY_DIGEST
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".key")
+    with os.fdopen(fd, "w") as f:
+        f.write(key_digest(key) + "\n")
+    os.replace(tmp, path)
+
+
+def key_matches(key, digest):
+    return bool(key and digest) and hmac.compare_digest(key_digest(key),
+                                                         digest)
+
+
+def unconfirmed(why):
+    return Stop(E_UNCONFIRMED, "%s, so nothing was written. Scheduled and "
+                "pre-update copies write only to a standby that holds the "
+                "key of this system's last copy started by hand (Clone now)"
+                % why)
+
+
+def standby_key(dev, rel):
+    """The key on the file system dev (at rel), read with it mounted
+    read-only at TARGET; None when there is none."""
+    if os.path.ismount(TARGET):         # left over from a stopped run
+        run(["umount", "-R", TARGET])
+    m = Mounts()
+    try:
+        m.mount(["-o", "ro", "-o", "noexec", dev], TARGET)
+        key = read_key(TARGET, rel)
+    finally:
+        released = m.release()
+    if not released:
+        raise Stop(E_FAIL, "could not unmount the standby under %s" % TARGET)
+    return key
+
+
+def confirm_standby(trigger, states, nodes, boot_disk, root_disk, dry_run):
+    """Before a scheduled or pre-update copy writes anything: the standby
+    must hold the key whose digest this system keeps. A copy started by
+    hand needs no key: the admin chose to write to the device; it leaves
+    a new key. A dry run reads no disk: it stops only on what it knows
+    without one."""
+    if trigger == "manual":
+        return
+    digest = read_digest()
+    if not digest:
+        raise unconfirmed("no copy started by hand (Clone now) has been made "
+                          "to this standby since os-clone 0.2.0")
+    for kind, d in (("boot", boot_disk), ("root", root_disk)):
+        if d and states[kind] == "empty":
+            raise unconfirmed("the standby %s %s is empty: a new standby "
+                              "gets its first copy only from Clone now" % (
+                                  "stick" if kind == "boot" else "disk",
+                                  d["serial"]))
+    if dry_run:
+        say("Would check that the standby holds this system's key")
+        return
+    found = [(root_disk, by_label(nodes, root_disk, "ext4", L_ROOT), KEY)]
+    if boot_disk:
+        found.append((boot_disk, by_label(nodes, boot_disk, "ext4", L_BOOT),
+                      BOOT_KEY))
+    for d, part_, rel in found:
+        if not key_matches(standby_key(part_["name"], rel), digest):
+            raise unconfirmed(
+                "the device with the standby's serial number %s does not "
+                "hold the key of this system's last copy started by hand: "
+                "it may be another device that reports the same serial "
+                "number" % d["serial"])
+
+
 # --- The copy -------------------------------------------------------------
 
 def private_work():
@@ -1132,6 +1311,11 @@ def fix_main(running, target, nodes, started=None):
         except FileNotFoundError:
             pass
     write_file(TARGET + REBUILT, "%d\n" % (started or 0))
+    # The rebuilt main system trusts the standby it was rebuilt from (the
+    # running system), so scheduled copies go on once they are resumed.
+    key = read_key("/", KEY)
+    if key:
+        save_digest(key, TARGET)
 
 
 def ensure_uuid_links(standby):
@@ -1361,7 +1545,8 @@ def copy_system(m, target, split, excludes):
     if split:
         m.mount([target["boot"]["name"]], TARGET + "/boot")
         say("Copying /boot to %s" % target["boot"]["name"])
-        copied += rsync(["-aAXHx", "--numeric-ids", "--delete"],
+        copied += rsync(["-aAXHx", "--numeric-ids", "--delete",
+                         "--exclude", BOOT_KEY],
                         "/boot/", TARGET + "/boot/")
     m.mount([target["esp"]["name"]], TARGET + "/boot/efi")
     say("Copying the ESP to %s" % target["esp"]["name"])
@@ -1453,6 +1638,7 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
                                               main["root_disk"]["serial"]))
         say("Standby: %s (%s, %s)" % (root_disk["name"], root_disk["serial"],
                                       states["root"]))
+    confirm_standby(trigger, states, nodes, boot_disk, root_disk, dry_run)
     if dry_run:
         for what, d in (("stick", boot_disk), ("disk", root_disk)):
             if d and states["boot" if d is boot_disk else "root"] == "empty":
@@ -1498,11 +1684,20 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
             raise Stop(E_FAIL, problems[0])
         if started is not None:
             os.remove(TARGET + STARTED)     # overwritten, as asked
+        if trigger == "manual":
+            # The admin chose this device: from now on scheduled and
+            # pre-update copies write to it only while it holds this key.
+            key = os.urandom(32).hex()
+            write_key(TARGET, KEY, key)
+            if split:
+                write_key(TARGET + "/boot", BOOT_KEY, key)
     finally:
         released = m.release()
         subprocess.run(["sync"])
     if not released:
         raise Stop(E_FAIL, "could not unmount the standby under %s" % TARGET)
+    if trigger == "manual":
+        save_digest(key)
 
     warnings = []
     if s["nvram"]:
@@ -1561,6 +1756,7 @@ def check(s, st):
         except OSError:
             grub_cfg = ""
         problems = verify_copy(main, standby, grub_cfg, fstab)
+        problems += key_problems(standby)
         try:
             with open(TARGET + STAMP) as f:
                 stamp = dict(l.split("=", 1) for l in f.read().splitlines()
@@ -1587,6 +1783,24 @@ def check(s, st):
         raise Stop(E_CHECK, problems[0])
     return 0, "The standby looks startable (copy from %s)" % stamp.get(
         "cloned_at", "?")
+
+
+def key_problems(standby):
+    """--check, with the standby mounted under TARGET: whether scheduled
+    and pre-update copies would write to it."""
+    digest = read_digest()
+    if not digest:
+        return ["no copy started by hand (Clone now) has been made to this "
+                "standby since os-clone 0.2.0, so scheduled and pre-update "
+                "copies do not write to it"]
+    keys = [read_key(TARGET, KEY)]
+    if standby.get("boot"):
+        keys.append(read_key(TARGET + "/boot", BOOT_KEY))
+    if not all(key_matches(k, digest) for k in keys):
+        return ["the standby does not hold the key of this system's last "
+                "copy started by hand, so scheduled and pre-update copies do "
+                "not write to it"]
+    return []
 
 
 def main_and_standby(s, st):
@@ -1853,6 +2067,10 @@ def apt_hook():
                          "apt"]).returncode
     if rc in (E_OK, E_STANDBY, E_SKIP, E_STARTED):
         return 0
+    if rc == E_UNCONFIRMED:
+        say("os-clone: the standby was not recognised (see above), so it was "
+            "left alone; the update goes ahead without a copy")
+        return 0
     say("os-clone: the copy before this update failed (exit %d), so the "
         "update stops. To update without a copy: OS_CLONE_SKIP=1 apt-get ..."
         % rc)
@@ -1872,6 +2090,15 @@ def is_standby():
     except Stop:
         return 1
     return 0 if booted_from_standby(main, s, cmdline) else 1
+
+
+UNCONFIRMED_ADVICE = (
+    "Nothing was written to the device. If you put in a new standby disk, "
+    "check that the device connected with the standby's serial number is "
+    "that disk (model and size), then run os-clone --trigger manual. If you "
+    "did not change the standby, do not: a copy writes the whole system, "
+    "with its passwords and keys, to the device. Find out what is "
+    "connected first.")
 
 
 def on_signal(signum, _frame):
@@ -2012,14 +2239,17 @@ def main(argv):
         write_status(st)
     except OSError as e:
         say("could not write %s: %s" % (STATUS, e))
-    if code in (E_FAIL, E_TARGET, E_MISSING, E_LAYOUT, E_USAGE, E_CHECK) \
+    if code in (E_FAIL, E_TARGET, E_MISSING, E_LAYOUT, E_USAGE, E_CHECK,
+                E_UNCONFIRMED) \
             and a.trigger in ("timer", "apt") or (a.check and code == E_CHECK):
         try:
             if settings(read_conf()).get("mail"):
                 mail_root("os-clone: %s" % msg,
-                          "os-clone %s run (%s) ended with exit %d:\n\n%s\n\n"
-                          "The standby may not start until a copy succeeds."
-                          % (st["mode"], st["trigger"] or "check", code, msg))
+                          "os-clone %s run (%s) ended with exit %d:\n\n%s\n\n%s"
+                          % (st["mode"], st["trigger"] or "check", code, msg,
+                             UNCONFIRMED_ADVICE if code == E_UNCONFIRMED else
+                             "The standby may not start until a copy "
+                             "succeeds."))
         except Stop:
             pass
     if lockf:
