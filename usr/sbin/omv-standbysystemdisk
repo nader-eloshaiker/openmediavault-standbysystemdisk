@@ -1036,6 +1036,7 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
     if not config["notify"]:
         return sent
     state = read_json(WATCH_STATE, {}) or {}
+    before = dict(state)
     host = socket.gethostname()
 
     if st["booted_from_standby"]:
@@ -1070,7 +1071,8 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
                 state["standby_reminded"] = now
                 sent.append(subject)
         state.setdefault("standby_since", now)
-        write_json(WATCH_STATE, state)
+        if state != before:     # no write when nothing changed
+            write_json(WATCH_STATE, state)
         return sent
     state.pop("standby_since", None)
     state.pop("standby_reminded", None)
@@ -1127,7 +1129,8 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
     elif not st["stale"]:
         state.pop("stale_mailed", None)
 
-    write_json(WATCH_STATE, state)
+    if state != before:         # no write when nothing changed
+        write_json(WATCH_STATE, state)
     return sent
 
 

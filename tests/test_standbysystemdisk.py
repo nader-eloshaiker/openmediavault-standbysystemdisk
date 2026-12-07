@@ -639,6 +639,16 @@ class TestWatch(Temp):
         self.assertEqual(self.engine_calls().count(["--standby-started"]), 2)
         self.assertFalse(ssd.read_pause()["paused"])
 
+    def test_quiet_hour_writes_nothing(self):
+        self.put_status(result="ok", last_clone=self.NOW - 3600,
+                        finished=self.NOW - 3600)
+        self.scripted_engine()
+        self.watch()                        # first run of this start
+        before = os.stat(ssd.WATCH_STATE).st_mtime_ns
+        os.utime(ssd.WATCH_STATE, ns=(1, 1))
+        self.watch(now=self.NOW + 3600)
+        self.assertEqual(os.stat(ssd.WATCH_STATE).st_mtime_ns, 1, before)
+
     def test_not_started_no_pause(self):
         self.scripted_engine()
         self.watch()

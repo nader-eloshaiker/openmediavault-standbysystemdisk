@@ -247,6 +247,18 @@ def read_excludes(path):
 
 # --- Has the system changed? ---------------------------------------------
 
+def _open_noatime(path, flags=os.O_RDONLY):
+    """Open without updating the access time: the hourly fingerprint
+    reads thousands of files and must not write to the disk."""
+    noatime = getattr(os, "O_NOATIME", 0)
+    try:
+        return os.open(path, flags | noatime)
+    except PermissionError:     # O_NOATIME needs the owner or root
+        if not noatime:
+            raise
+        return os.open(path, flags)
+
+
 def _fp_tree(top, content, skip, h):
     """Feed top (a file or a folder, on its own file system) into h."""
     try:
@@ -269,7 +281,11 @@ def _fp_tree(top, content, skip, h):
         rec = "%s %o %d %d" % (path, st.st_mode, st.st_uid, st.st_gid)
         if stat.S_ISDIR(st.st_mode):
             try:
-                names = sorted(os.listdir(path), reverse=True)
+                fd = _open_noatime(path, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    names = sorted(os.listdir(fd), reverse=True)
+                finally:
+                    os.close(fd)
             except OSError:
                 names = []
             stack += [os.path.join(path, n) for n in names]
@@ -279,7 +295,7 @@ def _fp_tree(top, content, skip, h):
             if content:
                 f = hashlib.sha256()
                 try:
-                    with open(path, "rb") as fh:
+                    with os.fdopen(_open_noatime(path), "rb") as fh:
                         for block in iter(lambda: fh.read(1 << 20), b""):
                             f.update(block)
                     rec += " " + f.hexdigest()
