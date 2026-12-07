@@ -52,6 +52,20 @@ data:
               operator: truthy
               arg0:
                 prop: haspending
+      - type: hidden
+        name: hasbootorder
+      - type: textarea
+        name: bootordertext
+        label: _("Firmware boot order")
+        hint: _("The order in which the firmware tries to start the NAS. If the first entry cannot start, it tries the next.")
+        readonly: true
+        rows: 4
+        modifiers:
+          - type: visible
+            constraint:
+              operator: truthy
+              arg0:
+                prop: hasbootorder
       - type: textInput
         name: lastrun
         label: _("Last run")

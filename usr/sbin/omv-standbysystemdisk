@@ -44,6 +44,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import socket
 import subprocess
 import sys
@@ -169,6 +170,7 @@ def load_config():
         "aptclone": bool(config.get("aptclone", False)),
         "staledays": int(config.get("staledays", 3) or 3),
         "notify": bool(config.get("notify", False)),
+        "bootentry": bool(config.get("bootentry", True)),
     }
 
 
@@ -554,6 +556,41 @@ def disk_rows(devices=None, config=None, info=None, used=None,
 
 # --- Status -------------------------------------------------------------
 
+def parse_boot_order(text):
+    """The firmware boot order from `efibootmgr`: [{"num", "label",
+    "active", "current", "next"}], in the order the firmware tries them."""
+    current = nxt = None
+    order, entries = [], {}
+    for line in text.splitlines():
+        if line.startswith("BootCurrent:"):
+            current = line.split(":", 1)[1].strip().upper()
+        elif line.startswith("BootNext:"):
+            nxt = line.split(":", 1)[1].strip().upper()
+        elif line.startswith("BootOrder:"):
+            order = [x.strip().upper() for x in
+                     line.split(":", 1)[1].split(",") if x.strip()]
+        else:
+            m = re.match(r"^Boot([0-9A-Fa-f]{4})(\*?)\s(.*)$", line)
+            if m:
+                # The device path follows a tab (or, in some versions,
+                # several spaces).
+                label = re.split(r"\t|\s{2,}", m.group(3).strip())[0]
+                entries[m.group(1).upper()] = (label, m.group(2) == "*")
+    return [{"num": n, "label": entries[n][0], "active": entries[n][1],
+             "current": n == current, "next": n == nxt}
+            for n in order if n in entries]
+
+
+def read_boot_order():
+    """The firmware boot order, or None without UEFI or efibootmgr."""
+    try:
+        out = subprocess.run(["efibootmgr"], capture_output=True, text=True,
+                             timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_boot_order(out.stdout) if out.returncode == 0 else None
+
+
 def status(devices=None, config=None, now=None, cmdline=None):
     now = int(time.time()) if now is None else now
     devices = lsblk() if devices is None else devices
@@ -645,6 +682,8 @@ def status(devices=None, config=None, now=None, cmdline=None):
         "hour": config["hour"],
         "aptclone": config["aptclone"],
         "staledays": config["staledays"],
+        "bootentry": config.get("bootentry", True),
+        "boot_order": read_boot_order(),
         "paused": paused["paused"],
         "pause_reason": paused["reason"],
         "paused_since": paused["since"] or None,

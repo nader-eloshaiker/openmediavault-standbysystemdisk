@@ -115,6 +115,33 @@ later, the standby still holds the system from before it. (With *Every
 time*, *Keep the copy from before an update for* does this instead.)
 **Clone now** always copies.
 
+## The firmware boot order
+
+The first copy adds the entry **OMV standby** to the firmware's boot
+order, right after the entry the NAS started from. The firmware tries
+the entries in order, so when the main system's boot disk is missing it
+starts the standby by itself. On the reference NAS, the firmware setup
+shows them as *Boot Option #1: OMV main* and *#2: OMV standby*.
+
+- **Where it is written:** in the motherboard's firmware settings
+  (UEFI variables, with `efibootmgr`), not on any disk. Debian's own GRUB
+  updates write to the same place.
+- **How often:** once. Routine copies never touch the firmware settings;
+  a copy only adds the entry when it is missing. Rebuilding the main
+  disk adds **OMV main** once, first in the order.
+- **Seeing it:** the Status page shows the firmware boot order.
+- **Turning it off:** Settings › Advanced › *Add a boot entry for the
+  standby*. Then nothing is written to the firmware, and you set the
+  boot order yourself in the firmware setup. An entry that was already
+  added stays; remove it there, or with `efibootmgr -b XXXX -B` (the
+  number from `efibootmgr`).
+
+With the USB stick layout, the firmware only checks that it can load the
+boot loader from the stick. If the stick dies, the NAS starts the
+standby by itself. If only the system disk dies and its stick still
+works, the start stops with Linux unable to find `/`: choose **OMV
+standby** in the firmware's boot menu.
+
 ## When the NAS starts from the standby
 
 The standby is a full copy, including this plugin. The login screen says

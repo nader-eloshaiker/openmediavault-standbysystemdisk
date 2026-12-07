@@ -75,6 +75,7 @@ STANDBY_ROOT_SERIAL="WD-XXXXXXXXXXXX"  # the standby disk (for /), by serial
 STANDBY_BOOT_SERIAL=""                 # split layout: the standby stick
 EXCLUDES_FILE="/etc/os-clone/excludes"
 NVRAM_LABEL="OMV standby"              # the firmware boot entry, made once
+NVRAM="yes"                            # "no": never write firmware boot entries
 HOLD_AFTER_UPDATE_DAYS="2"             # always: skip scheduled copies after a pre-update copy
 SCHEDULED_COPY="settled"               # "settled" or "always" (default): see below
 SETTLE_DAYS="2"                        # settled: days the system must stay the same

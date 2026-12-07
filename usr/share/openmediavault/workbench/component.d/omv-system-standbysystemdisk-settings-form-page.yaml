@@ -234,6 +234,11 @@ data:
             - [30, _("1 month")]
       - type: divider
         title: _("Advanced")
+      - type: checkbox
+        name: bootentry
+        label: _("Add a boot entry for the standby")
+        value: true
+        hint: _("The first copy adds the entry OMV standby to the firmware's boot order, right after the main system, so the NAS starts the standby by itself when the main system's boot disk is missing. It is written once to the motherboard's firmware settings, not to a disk; the Status page shows the boot order. Turn this off to set the boot order yourself in the firmware setup. An entry that was already added stays until you remove it there.")
       - type: textarea
         name: excludes
         label: _("Folders not to copy")

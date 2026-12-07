@@ -167,6 +167,17 @@ NAS started from the standby, `--reverse` rebuilt both, the NAS started
 from *OMV main*, the first copy paused, and after a resume the standby
 was refreshed.
 
+## Firmware boot entries
+
+os-clone writes the firmware's boot variables only to add **OMV standby**
+once, after the entry the system started from, and (`--reverse`) **OMV
+main** once, first. Routine copies run `grub-install --no-nvram`. Making
+this automatic is what gives the fallback on a NAS with no screen; a
+manual step would need a monitor, a keyboard and firmware that can add an
+entry by file path. Settings › Advanced turns it off (`NVRAM="no"`) for
+admins who keep the boot order themselves, and the Status page shows the
+boot order so the change is visible without a screen.
+
 ## Upgrades across OMV majors
 
 - The plugin's major follows OMV's (8.0.N for OMV 8), like the other

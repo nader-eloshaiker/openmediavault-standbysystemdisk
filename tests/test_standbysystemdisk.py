@@ -92,6 +92,7 @@ class Temp(unittest.TestCase):
             self.patch(name, os.path.join(self.tmp, name.lower()))
         self.patch("EFI_DIR", self.tmp)  # exists: UEFI
         self.patch("next_scheduled_run", lambda: None)
+        self.patch("read_boot_order", lambda: None)
         # Keep the helper's messages out of the test report.
         for stream in ("sys.stdout", "sys.stderr"):
             p = unittest.mock.patch(stream, new_callable=io.StringIO)
@@ -755,6 +756,48 @@ class TestSplitLayout(Temp):
         ok, _ = ssd.may_run_scheduled(config(bootserial=STICK_B),
                                       split_system())
         self.assertTrue(ok)
+
+
+EFIBOOTMGR = """BootCurrent: 0005
+BootNext: 0003
+Timeout: 1 seconds
+BootOrder: 0005,0003,0009,0001
+Boot0001   USB DISK MODULE PMAP\tBBS(HD,,0x0)0000424f
+Boot0003* OMV standby\tHD(1,MBR,0x314b8645,0x800,0x100000)/File(\\EFI\\debian\\grubx64.efi)
+Boot0005* OMV main    HD(1,MBR,0xa040a7ed,0x800,0x100000)/File(\\EFI\\debian\\grubx64.efi)
+Boot0009* KingstonDataTraveler 3.0PMAP\tBBS(HD,,0x0)0000424f
+Boot000A* Not in the order\tHD(1)
+"""
+
+
+class TestBootOrder(Temp):
+    def test_parse(self):
+        order = ssd.parse_boot_order(EFIBOOTMGR)
+        self.assertEqual([e["num"] for e in order],
+                         ["0005", "0003", "0009", "0001"])
+        self.assertEqual([e["label"] for e in order],
+                         ["OMV main", "OMV standby",
+                          "KingstonDataTraveler 3.0PMAP", "USB DISK MODULE PMAP"])
+        self.assertTrue(order[0]["current"])
+        self.assertTrue(order[1]["next"])
+        self.assertEqual([e["active"] for e in order],
+                         [True, True, True, False])
+
+    def test_status_shows_it(self):
+        order = ssd.parse_boot_order(EFIBOOTMGR)
+        self.patch("read_boot_order", lambda: order)
+        st = ssd.status([system_disk(), clone_disk()], config(), cmdline="")
+        self.assertEqual(st["boot_order"], order)
+        self.assertTrue(st["bootentry"])
+        st = ssd.status([system_disk(), clone_disk()],
+                        config(bootentry=False), cmdline="")
+        self.assertFalse(st["bootentry"])
+
+    def test_boot_entry_on_unless_turned_off(self):
+        self.assertTrue(ssd.load_config()["bootentry"])
+        with open(ssd.CONFIG, "w") as f:
+            json.dump({"bootentry": False}, f)
+        self.assertFalse(ssd.load_config()["bootentry"])
 
 
 class TestNextRun(unittest.TestCase):

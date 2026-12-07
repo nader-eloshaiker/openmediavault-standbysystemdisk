@@ -59,6 +59,10 @@
 			"maximum": 60,
 			"default": 7
 		},
+		"bootentry": {
+			"type": "boolean",
+			"default": true
+		},
 		"excludes": {
 			"type": "string",
 			"default": ""

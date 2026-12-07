@@ -249,6 +249,8 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			"standbyboot" => $this->standbyText($st['standby_boot'] ?? NULL,
 				$st['bootserial'] ?? ""),
 			"scheduletext" => $this->scheduleText($st),
+			"hasbootorder" => is_array($st['boot_order'] ?? NULL),
+			"bootordertext" => $this->bootOrderText($st),
 			"attention" => $attention,
 			"nextrun" => $this->whenText($st['next_run'] ?? NULL, TRUE),
 			"pausedstarted" => !empty($st['paused']) &&
@@ -655,6 +657,43 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 	/**
 	 * Changes since the last copy that wait to settle.
 	 */
+	/**
+	 * The firmware boot order, one entry per line, as the firmware tries
+	 * them; and a note when there is no standby entry to fall back to.
+	 */
+	private function bootOrderText(array $st)
+	{
+		$order = $st['boot_order'] ?? NULL;
+		if (!is_array($order)) {
+			return "";
+		}
+		$lines = [];
+		$standby = FALSE;
+		foreach ($order as $i => $e) {
+			$notes = [];
+			if (!empty($e['current'])) {
+				$notes[] = gettext("started from this one");
+			}
+			if (!empty($e['next'])) {
+				$notes[] = gettext("next start only");
+			}
+			if (empty($e['active'])) {
+				$notes[] = gettext("off");
+			}
+			if (($e['label'] ?? "") === "OMV standby" && !empty($e['active'])) {
+				$standby = TRUE;
+			}
+			$lines[] = sprintf("%d. %s%s", $i + 1, $e['label'] ?? "",
+				$notes ? " (" . implode(", ", $notes) . ")" : "");
+		}
+		if (!$standby && !empty($st['serial'])) {
+			$lines[] = empty($st['bootentry']) ?
+				gettext("No OMV standby entry: adding it is turned off in Settings, so the NAS starts the standby only when you choose it in the firmware.") :
+				gettext("No OMV standby entry yet: the next copy adds it.");
+		}
+		return implode("\n", $lines);
+	}
+
 	private function pendingText(array $st)
 	{
 		$p = $st['pending'] ?? NULL;

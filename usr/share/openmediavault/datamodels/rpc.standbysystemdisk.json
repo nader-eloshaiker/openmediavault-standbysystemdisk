@@ -17,6 +17,7 @@
 				"aptclone": { "type": "boolean", "required": true },
 				"holddays": { "type": "integer", "minimum": 0, "maximum": 30, "required": true },
 				"staledays": { "type": "integer", "minimum": 1, "maximum": 60, "required": true },
+				"bootentry": { "type": "boolean", "required": true },
 				"excludes": { "type": "string", "required": true }
 			}
 		}

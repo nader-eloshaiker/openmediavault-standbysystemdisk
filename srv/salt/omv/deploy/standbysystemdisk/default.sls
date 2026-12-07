@@ -38,6 +38,7 @@
 {% set excludes = config.excludes.split('\n') | map('trim') | reject('equalto', '') | list %}
 
 {% set copywhen = 'always' if config.get('copywhen') == 'always' else 'settled' %}
+{% set bootentry = config.get('bootentry', True) | to_bool %}
 
 configure_standbysystemdisk_helper:
   file.managed:
@@ -57,6 +58,7 @@ configure_standbysystemdisk_helper:
           'hour': config.hour | int,
           'aptclone': config.aptclone | to_bool,
           'staledays': config.staledays | int,
+          'bootentry': bootentry,
           'notify': notify} | json }}
     - makedirs: True
     - user: root
@@ -76,6 +78,8 @@ configure_os_clone:
         STANDBY_BOOT_SERIAL="{{ config.standbybootserial }}"
         EXCLUDES_FILE="/etc/os-clone/excludes"
         NVRAM_LABEL="OMV standby"
+        # Add the firmware boot entry NVRAM_LABEL once, after the main system.
+        NVRAM="{{ 'yes' if bootentry else 'no' }}"
         # Copy changes once the system has stayed the same for SETTLE_DAYS
         # ("settled"), or at every scheduled run and before every update
         # ("always", with the hold after an update).
