@@ -7,8 +7,11 @@ description: >-
 image: /images/banner.png
 ---
 
-> **Not released yet.** It runs every day on its reference NAS, a QNAP
-> TS-877 that starts from a USB stick. It is not in omv-extras yet.
+> **Version 8.0.0 is out, but not in omv-extras yet.** Until it is,
+> install it from [GitHub Releases](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/releases/latest),
+> as the [README](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk#install)
+> explains. It runs on its reference NAS, a QNAP TS-877 that starts from
+> a USB stick.
 
 Your data disks are probably mirrored, scrubbed and backed up. The disk
 OpenMediaVault itself starts from usually isn't. It is often a cheap SSD

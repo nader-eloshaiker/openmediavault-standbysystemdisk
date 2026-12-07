@@ -17,7 +17,9 @@ the same for 2 days).
 Your data disks are never copied or touched. Only the disk OMV itself
 runs from is copied.
 
-> **Status: not released yet.** The copying is done by **os-clone**, a
+> **Status: version 8.0.0, not in omv-extras yet.** Install it from
+> [GitHub Releases](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/releases)
+> (see *Install* below). The copying is done by **os-clone**, a
 > command-line tool installed with the plugin (`/usr/sbin/os-clone`); the
 > plugin runs it for you. It passes a full copy test on disk images in
 > both layouts, and on the reference NAS (USB stick layout) the copy, a
@@ -51,6 +53,22 @@ manual restore; this copy is ready to start.
   With the USB stick layout, also a second stick for the standby's boot
   files. A disk with any other data is never offered: wipe it in
   Storage › Disks first if you are sure it is not needed.
+
+## Install
+
+Until the plugin is in omv-extras, install the package from GitHub:
+
+1. Download `openmediavault-standbysystemdisk_8.0.0_all.deb` from the
+   [latest release](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/releases/latest).
+2. Copy it to the NAS, log in as root (over SSH or at its screen), and
+   install it with apt, which also installs what it needs:
+
+   ```sh
+   apt install ./openmediavault-standbysystemdisk_8.0.0_all.deb
+   ```
+
+3. Reload the OMV web interface in your browser, then open **System ›
+   Standby system disk**.
 
 ## Using it
 

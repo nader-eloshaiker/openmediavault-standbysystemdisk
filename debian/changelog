@@ -1,33 +1,37 @@
 openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
 
   * First release: keep a bootable standby copy of the system disk on a
-    second disk, made every night and before every update, so the NAS
-    starts from the copy when the system disk dies or an update breaks
-    it. The copying is done by the os-clone tool; this plugin sets it
-    up, schedules it, shows its state and mails when it fails.
-  * The clone tool, os-clone, is included. It also handles a NAS that
-    starts from a USB stick holding the EFI system partition and /boot
-    (firmware that cannot start from SATA): the standby is then a second
-    stick and a second disk.
-  * After a copy made before an update, automatic copies wait a set
-    number of days (2 by default), so the system from before the update
-    is kept for a while.
-  * Pause copies and Resume copies on the Status page. Copies also pause
-    by themselves when the standby has been started, so a standby that
-    holds work, or a main disk still being repaired, is never copied over
-    without asking.
+    second disk, so the NAS starts from the copy when the system disk
+    dies, or when a change or an update breaks it. The copying is done
+    by the os-clone tool, included; this plugin sets it up, schedules
+    it, shows its state and mails when it fails.
   * Changes are copied once they have settled: a change (packages,
     settings, boot files and a few folders; not logs or caches) reaches
     the standby only after the system has stayed the same for a set
     number of days (2 by default), also before updates, so a change that
     breaks something is not copied before anyone notices. The Status page
-    shows what is waiting. Every time is still a choice in Settings.
+    shows what is waiting. Clone now copies at once. Every time, with a
+    hold after a copy made before an update, is still a choice in
+    Settings.
+  * Two layouts: OMV installed the default way, or the EFI system
+    partition and /boot on a USB stick (firmware that cannot start from
+    SATA), where the standby is a second stick and a second disk.
+  * Only an empty disk, or one holding an earlier copy, is offered as the
+    standby, and a new one needs its serial number typed.
+  * The first copy adds the firmware boot entry OMV standby, after the
+    main system, so the firmware falls back to it. Settings can turn this
+    off; the Status page shows the firmware boot order.
+  * Copies pause by themselves when the standby has been started, so a
+    standby that holds work, or a main disk still being repaired, is
+    never copied over without asking. Pause / resume copies on the
+    Status page.
   * os-clone --reverse: when the main disk has died, rebuild the main
     system from the standby on a new, empty disk (and stick), from the
-    command line while running from the standby.
+    command line while running from the standby. Copies pause on the
+    rebuilt system until resumed.
   * System > Standby system disk: Status (with Clone now and Check),
     Settings and a list of the disks with why each can or cannot hold
     the copy. A dashboard widget shows how old the copy is and which
     disk the NAS is running from.
 
- -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Wed, 02 Dec 2026 18:00:00 +1100
+ -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Mon, 07 Dec 2026 13:30:00 +1100
