@@ -22,8 +22,9 @@ runs from is copied.
 > plugin runs it for you. It passes a full copy test on disk images in
 > both layouts, and on the reference NAS (USB stick layout) the copy, a
 > start from it and the way back all work. Rebuilding a replaced main
-> disk from the copy (`os-clone --reverse`) passes on disk images and in
-> a UEFI VM (one-disk layout). See [docs/testing.md](docs/testing.md).
+> disk from the copy (`os-clone --reverse`) passes on disk images, in
+> a UEFI VM (one-disk layout) and on the reference NAS (USB stick
+> layout). See [docs/testing.md](docs/testing.md).
 
 ## Why not a mirror?
 
@@ -146,9 +147,10 @@ on. Then:
    This copies the standby, with the work you did on it, to the new disk
    and makes it start as the main system, with the boot entry **OMV
    main** first.
-3. Restart. The NAS runs from the new main disk, and copies are paused.
-   When you are happy with it, click **Pause / resume copies** on the
-   Status page; the next copy refreshes the standby.
+3. Restart. The NAS runs from the new main disk. The first copy finds
+   that the standby was started and pauses copies, without writing to
+   it. When you are happy with the new main disk, click **Pause / resume
+   copies** on the Status page; the next copy refreshes the standby.
 
 ## Pausing copies
 

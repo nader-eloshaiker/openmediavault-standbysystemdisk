@@ -158,6 +158,12 @@ the boot entry `OMV main`, first in the boot order. The standby keeps its
 started mark, so copies pause until the admin, back on the main disk,
 resumes them.
 
+Tested on 2026-12-06 in a UEFI VM (one-disk layout) and on 2026-12-07 on
+the reference NAS (USB stick layout): the main disk and stick wiped, the
+NAS started from the standby, `--reverse` rebuilt both, the NAS started
+from *OMV main*, the first copy paused, and after a resume the standby
+was refreshed.
+
 ## Upgrades across OMV majors
 
 - The plugin's major follows OMV's (8.0.N for OMV 8), like the other
@@ -170,11 +176,10 @@ resumes them.
 
 ## Open questions
 
-1. **Rebuilding the main disk** (`os-clone --reverse`) passes on loop
-   devices in both layouts, and in a UEFI VM (OVMF) with the one-disk
-   layout on 2026-12-06: the main disk removed, the firmware started the
-   standby, `--reverse` rebuilt the main system on an empty disk, the VM
-   started from it through *OMV main*, copies paused, and after a resume
-   the standby was refreshed. Not yet tested: the stick layout on real
-   hardware.
+1. **The pause after a rebuild shows late.** Right after the restart
+   into a rebuilt main system, Status says *Out of date*, not *Paused*:
+   the rebuilt main has no os-clone state yet, and the pause comes only
+   when the first copy finds the standby's started mark. Nothing is
+   copied over the standby, but `--reverse` could leave the pause on the
+   new main so Status says *Paused* at once.
 2. **Translations.** The `.pot` and `.po` files are not generated yet.

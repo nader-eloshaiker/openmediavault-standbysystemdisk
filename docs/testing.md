@@ -67,6 +67,22 @@ that writes a disk or reboots the VM.
    disk, without the `STANDBY CLONE` banner or `os_clone=standby`; Status
    says *Paused* (the standby was started); **Pause / resume copies**,
    then **Clone now** refreshes the standby.
+
+   **Passed on the reference NAS on 2026-12-07, USB stick layout.** Clone
+   now; `efibootmgr -n` the *OMV standby* entry and restart; check
+   `os_clone=standby`, the banner, ZFS, the containers and the web UI.
+   Save images of the main disk (`e2image -ra` of its / partition) and
+   of the stick to a data pool, then wipe both (`wipefs -a`, partitions
+   first). Find the disks by serial: device names changed between starts
+   (the stick went from `sdk` to `sdj`, another USB disk took `sdk`).
+   `--dry-run`, then `os-clone --reverse --to <disk serial> --to-boot
+   <stick serial>`: 16.5 GiB in a few minutes, boot entry *OMV main*
+   first. Restart: the NAS runs from the new disk and stick. Status first
+   says *Out of date*, not *Paused* (the new main has no os-clone state);
+   Clone now stops with exit 10 and pauses copies; **Pause / resume
+   copies**, then **Clone now** copies 0.1 GiB, and Check passes. The
+   old firmware entry for the stick no longer matches it (the new stick
+   has a new disk ID); remove it by hand with `efibootmgr -b XXXX -B`.
 6. **apt hook.** With *Copy before every update* on, `apt-get install
    --reinstall nano` clones first. Detach the standby: apt stops with the
    message and changes nothing; `STANDBYSYSTEMDISK_SKIP=1 apt-get ...`
