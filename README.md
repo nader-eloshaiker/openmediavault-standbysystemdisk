@@ -147,9 +147,8 @@ on. Then:
    This copies the standby, with the work you did on it, to the new disk
    and makes it start as the main system, with the boot entry **OMV
    main** first.
-3. Restart. The NAS runs from the new main disk. The first copy finds
-   that the standby was started and pauses copies, without writing to
-   it. When you are happy with the new main disk, click **Pause / resume
+3. Restart. The NAS runs from the new main disk, and copies are paused,
+   so the standby keeps what it has. When you are happy with the new main disk, click **Pause / resume
    copies** on the Status page; the next copy refreshes the standby.
 
 ## Pausing copies

@@ -61,6 +61,7 @@ PAUSE_STATE = "/var/lib/openmediavault-standbysystemdisk/pause.json"
 # Written on the standby while it runs; os-clone refuses to overwrite a
 # standby that has it (exit 10) unless told to.
 ENGINE_STARTED = "/var/lib/os-clone/standby-started"
+ENGINE_REBUILT = "/var/lib/os-clone/rebuilt"
 # Written by os-clone into each copy ("cloned=<epoch>"): when the copy the
 # standby runs was made. os-clone's status file is not copied.
 ENGINE_STAMP = "/etc/os-clone/standby-stamp"
@@ -306,6 +307,25 @@ def resume():
     write_json(PAUSE_STATE, {"paused": False,
                              "overwrite": state["paused"] or
                              state["overwrite"]})
+
+
+def adopt_rebuild():
+    """On a main system rebuilt by os-clone --reverse: the standby was
+    started, so pause copies now, not only when the first copy finds its
+    mark. True if it paused."""
+    try:
+        with open(ENGINE_REBUILT) as f:
+            started = int(f.read().split()[0])
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, IndexError):
+        started = 0
+    try:
+        pause("started", now=started or None)
+        os.remove(ENGINE_REBUILT)
+    except OSError:
+        return False
+    return True
 
 
 def mark_standby_started(now=None):
@@ -928,6 +948,8 @@ def main(argv=None):
         sub.add_parser(name)
     args = parser.parse_args(argv)
 
+    if args.command != "booted-from-standby":
+        adopt_rebuild()
     if args.command == "status":
         result = status()
         print(json.dumps(result) if args.json else

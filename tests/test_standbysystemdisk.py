@@ -87,7 +87,8 @@ class Temp(unittest.TestCase):
         self.patches = []
         for name in ("CONFIG", "ENGINE_STATUS", "ENGINE_LOCK", "WATCH_STATE",
                      "OMV_DEFAULTS", "BOOT_ID", "CMDLINE", "PAUSE_STATE",
-                     "ENGINE_STARTED", "ENGINE_STAMP", "ENGINE_CHANGES"):
+                     "ENGINE_STARTED", "ENGINE_STAMP", "ENGINE_CHANGES",
+                     "ENGINE_REBUILT"):
             self.patch(name, os.path.join(self.tmp, name.lower()))
         self.patch("EFI_DIR", self.tmp)  # exists: UEFI
         self.patch("next_scheduled_run", lambda: None)
@@ -850,6 +851,28 @@ class TestPause(Temp):
                         cmdline="")
         self.assertTrue(st["booted_from_standby"])
         self.assertEqual(st["last_clone"], self.NOW - 600)
+
+    def test_rebuilt_main_pauses_at_once(self):
+        with open(ssd.ENGINE_REBUILT, "w") as f:
+            f.write("%d\n" % (self.NOW - 3600))
+        self.assertTrue(ssd.adopt_rebuild())
+        st = self.status()
+        self.assertEqual(st["state"], "paused")
+        self.assertEqual(st["pause_reason"], "started")
+        self.assertEqual(st["paused_since"], self.NOW - 3600)
+        self.assertFalse(os.path.exists(ssd.ENGINE_REBUILT))
+        # Once only: a resume is not undone by a later run.
+        ssd.resume()
+        self.assertFalse(ssd.adopt_rebuild())
+        self.assertEqual(self.status()["state"], "ok")
+
+    def test_every_command_adopts_a_rebuild(self):
+        with open(ssd.ENGINE_REBUILT, "w") as f:
+            f.write("0\n")
+        self.patch("may_run_scheduled", lambda *a, **k: (False, "paused"))
+        ssd.main(["run", "clone", "--trigger", "timer"])
+        self.assertTrue(ssd.read_pause()["paused"])
+        self.assertFalse(os.path.exists(ssd.ENGINE_REBUILT))
 
     def test_standby_marks_itself_started(self):
         cfg = config()

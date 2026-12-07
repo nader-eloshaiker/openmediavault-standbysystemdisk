@@ -78,8 +78,9 @@ that writes a disk or reboots the VM.
    `--dry-run`, then `os-clone --reverse --to <disk serial> --to-boot
    <stick serial>`: 16.5 GiB in a few minutes, boot entry *OMV main*
    first. Restart: the NAS runs from the new disk and stick. Status first
-   says *Out of date*, not *Paused* (the new main has no os-clone state);
-   Clone now stops with exit 10 and pauses copies; **Pause / resume
+   said *Out of date*, not *Paused* (fixed since: `--reverse` now leaves
+   a rebuilt mark, and Status says *Paused* at once); Clone now stopped
+   with exit 10 and paused copies; **Pause / resume
    copies**, then **Clone now** copies 0.1 GiB, and Check passes. The
    old firmware entry for the stick no longer matches it (the new stick
    has a new disk ID); remove it by hand with `efibootmgr -b XXXX -B`.

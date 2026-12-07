@@ -367,6 +367,8 @@ cat /n/etc/fstab
 grep -q "^UUID=$(uuid "$NROOT") / " /n/etc/fstab || fail "fstab: new /"
 grep -q "^UUID=$(uuid "$NESP") /boot/efi " /n/etc/fstab || fail "fstab: new ESP"
 [ "$LAYOUT" = single ] || grep -q "^UUID=$(uuid "$NBOOT") /boot " /n/etc/fstab || fail "fstab: new /boot"
+[ -f /n/var/lib/os-clone/rebuilt ] || fail "no rebuilt mark on the new main"
+[ ! -e /n/var/lib/os-clone/standby-started ] || fail "the new main has the started mark"
 for l in omv-standby STANDBY_EFI standby-swap ${BOOTFS:+omv-standby-boot}; do
     u=$(uuid "$(blkid -L "$l")")
     if grep -rqs -- "$u" /n/etc/fstab /n/etc/initramfs-tools/conf.d/resume /n/boot/grub/grub.cfg; then

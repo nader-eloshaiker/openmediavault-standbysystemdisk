@@ -57,6 +57,10 @@ DPKG_LOCK = "/var/lib/dpkg/lock-frontend"
 # refuses to overwrite a standby that has been started since the last
 # copy (exit 10) unless --overwrite-started.
 STARTED = "/var/lib/os-clone/standby-started"
+# On a main system rebuilt by --reverse: the standby it came from was
+# started (first line: Unix time it was started, 0 if unknown). The plugin
+# pauses copies when it finds it, then deletes it.
+REBUILT = "/var/lib/os-clone/rebuilt"
 WORK = "/run/os-clone"
 TARGET = WORK + "/target"
 # / is copied from a read-only bind view of it: that shows what is on the
@@ -1020,15 +1024,17 @@ def fix_copy(main, standby, nodes, when):
                % MARKER)
 
 
-def fix_main(running, target, nodes):
+def fix_main(running, target, nodes, started=None):
     """Make a main system rebuilt from the standby start from its own
-    disks, as a main system: none of the standby's own files, no marker."""
+    disks, as a main system: none of the standby's own files, no marker.
+    Leave the rebuilt mark, so copies pause as soon as it runs."""
     point_at(running, target, nodes)
     for rel in OWN_FILES + (STARTED,):
         try:
             os.remove(TARGET + rel)
         except FileNotFoundError:
             pass
+    write_file(TARGET + REBUILT, "%d\n" % (started or 0))
 
 
 def ensure_uuid_links(standby):
@@ -1556,7 +1562,7 @@ def reverse(s, st, to_root, to_boot, dry_run):
         m.mount([target["root"]["name"]], TARGET)
         copied = copy_system(m, target, split, ())
         say("Pointing the new main system at its own disks")
-        fix_main(running, target, nodes)
+        fix_main(running, target, nodes, started_since_copy(""))
         say("Setting up GRUB on the new main system")
         grub_cfg = install_grub(m, target)
         with open(TARGET + "/etc/fstab") as f:

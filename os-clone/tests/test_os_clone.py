@@ -794,7 +794,7 @@ class TestReverse(unittest.TestCase):
                             "UUID=AAAA-BBBB /boot/efi vfat umask=0077 0 1\n"
                             "UUID=photos-uuid /srv/photos ext4 defaults 0 2\n")
                 target = self._target()
-                oc.fix_main(self.running, target, self.n)
+                oc.fix_main(self.running, target, self.n, started=1234)
                 with open(t + "/etc/fstab") as f:
                     fstab = f.read()
                 self.assertIn("UUID=new-root-uuid / ", fstab)
@@ -804,6 +804,8 @@ class TestReverse(unittest.TestCase):
                 self.assertNotIn("sb-root-uuid", fstab)
                 for f in (oc.STAMP, oc.GRUB_CFG, oc.STARTED):
                     self.assertFalse(os.path.exists(t + f), f)
+                with open(t + oc.REBUILT) as f:
+                    self.assertEqual(f.read().strip(), "1234")
             finally:
                 oc.TARGET = old
 

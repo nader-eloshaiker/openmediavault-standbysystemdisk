@@ -22,6 +22,7 @@ and the labels the helper looks for match what os-clone reads and makes.
 | Changes since the last good copy | `/var/lib/os-clone/changes.json` (JSON: `fingerprint`, `since` (Unix time the system last changed), `areas` [list]); absent when the system is as copied | os-clone: every run and `--note-changes` |
 | Lock while running | `/run/os-clone.lock` | os-clone |
 | The standby was started | `/var/lib/os-clone/standby-started` (on the standby's own `/`; first line: Unix time) | the plugin's watcher, while running from the standby |
+| A main system rebuilt from a started standby | `/var/lib/os-clone/rebuilt` (on the new main's `/`; first line: Unix time the standby was started, 0 if unknown) | `os-clone --reverse`; the plugin pauses copies when it finds it, then deletes it |
 
 A different tool path can be set with
 `OMV_STANDBYSYSTEMDISK_ENGINE=/path/to/tool` in
@@ -57,8 +58,9 @@ gets none of the standby's own files (stamp, banner, GRUB settings, the
 with `NVRAM="yes"` the boot entry `OMV main` is put first in the boot
 order (an `OMV main` entry for another ESP is removed). Its status file
 run has `mode` `reverse` and an empty `trigger`; `last_clone` is
-unchanged. The standby keeps its started mark, so back on the main
-system copies pause until the admin resumes them.
+unchanged. The new main gets the rebuilt mark, so the plugin pauses
+copies as soon as it runs there; the standby keeps its started mark, so
+a copy made without the plugin stops too (exit 10).
 
 Output goes to stdout and stderr as plain lines. The web UI shows them
 live in the Clone now and Check dialogs, and apt shows them in its log.

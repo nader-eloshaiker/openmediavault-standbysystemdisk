@@ -156,7 +156,10 @@ copy, so a mistyped serial cannot destroy anything. The rebuilt main has
 its own labels (`omv-root`, …) and none of the standby's marks, and gets
 the boot entry `OMV main`, first in the boot order. The standby keeps its
 started mark, so copies pause until the admin, back on the main disk,
-resumes them.
+resumes them. `--reverse` also leaves the mark
+`/var/lib/os-clone/rebuilt` on the new main, so the plugin pauses copies
+as soon as it runs there; without it, Status said *Out of date* until
+the first copy found the started mark.
 
 Tested on 2026-12-06 in a UEFI VM (one-disk layout) and on 2026-12-07 on
 the reference NAS (USB stick layout): the main disk and stick wiped, the
@@ -176,10 +179,4 @@ was refreshed.
 
 ## Open questions
 
-1. **The pause after a rebuild shows late.** Right after the restart
-   into a rebuilt main system, Status says *Out of date*, not *Paused*:
-   the rebuilt main has no os-clone state yet, and the pause comes only
-   when the first copy finds the standby's started mark. Nothing is
-   copied over the standby, but `--reverse` could leave the pause on the
-   new main so Status says *Paused* at once.
-2. **Translations.** The `.pot` and `.po` files are not generated yet.
+1. **Translations.** The `.pot` and `.po` files are not generated yet.
