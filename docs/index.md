@@ -101,23 +101,24 @@ never lost by accident.
 
 ### Getting a main disk back
 
-The copying is done by **os-clone**, a small command-line tool that
-comes with the plugin. You normally never see it: the plugin runs it on
-schedule, before updates and when you click **Clone now**. Rebuilding a
-main disk is the one time you type it yourself:
+Running from the copy is a stopgap: while it lasts, there is no spare.
+So the plugin keeps reminding you, on the Status page and, with
+notifications on, by mail every day.
 
 1. Fit a new, empty disk (with the USB stick layout, a new stick too).
-2. While the NAS still runs from the copy, log in to it as root, over
-   SSH or at its own screen and keyboard.
-3. Run `os-clone --reverse --to SERIAL`, with the new disk's serial
-   number from Storage › Disks. With the USB stick layout, add
-   `--to-boot SERIAL` for the new stick. Put `--dry-run` on the end
-   first to see what it would do.
-4. Restart. The NAS starts from the new disk, with the work you did
-   while running from the copy.
+2. Open the **Rebuild** tab. It lists only empty disks. Pick the new
+   one and type its serial number to confirm.
+3. Click **Show what it does** to see the plan, then **Rebuild**. The
+   running system, with everything you did on it, is copied to the new
+   disk, which becomes the main disk again.
+4. Restart. The NAS starts from the new disk. Copies stay paused until
+   you say the new disk is good, so the copy you just ran from is kept
+   until then.
 
-os-clone only ever writes to disks that are empty, so a mistyped serial
-number cannot destroy anything.
+The rebuild only ever writes to disks that are empty, so picking the
+wrong one cannot destroy anything. Under the hood it is **os-clone**, the
+small copy tool that comes with the plugin, which you can also run from
+a root shell as `os-clone --reverse`.
 
 ## What you need
 

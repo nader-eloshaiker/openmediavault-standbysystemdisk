@@ -147,12 +147,24 @@ timers. So when the NAS starts from it:
   holds work, and never copies a main disk that is still being repaired.
 - **Pause / resume copies** (one button) does the same by hand, at any time.
 
-Rebuilding the main disk is a command-line step, run from the standby:
+Rebuilding the main disk runs from the standby: the **Rebuild** tab, or
 `os-clone --reverse --to SERIAL` (and `--to-boot SERIAL` for the stick
-layout). It is not on the web UI: it partitions disks while the system
-runs from its fallback, and the serials typed are the confirmation. It
-writes only to empty disks, never over the old main disk or an earlier
-copy, so a mistyped serial cannot destroy anything. The rebuilt main has
+layout) in a root shell. It was command-line only at first, to keep a
+disk-partitioning step away from casual clicks; but a NAS left running
+from its standby has no fallback, and a hard step gets put off. So it is
+a page with guards instead:
+
+- It is usable only while running from the standby.
+- It lists only empty disks (`rebuild_eligible`: classify() says
+  `empty`, including the old main disk once wiped). The helper's
+  `rebuild` command and os-clone check that again.
+- *Show what it does* runs `--dry-run` first. *Rebuild* is enabled only
+  when the typed serial numbers match the chosen devices, and asks for a
+  critical confirmation (a tick box) naming them.
+- While running from the standby, the watcher mails once a day.
+
+It writes only to empty disks, never over the old main disk or an earlier
+copy, so a wrong choice cannot destroy anything. The rebuilt main has
 its own labels (`omv-root`, …) and none of the standby's marks, and gets
 the boot entry `OMV main`, first in the boot order. The standby keeps its
 started mark, so copies pause until the admin, back on the main disk,

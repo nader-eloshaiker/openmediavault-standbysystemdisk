@@ -528,6 +528,11 @@ def disk_rows(devices=None, config=None, info=None, used=None,
         role, eligible, boot_eligible, detail = classify(
             disk, info, needed, omv_uuids, needed_boot)
         serial = (disk.get("serial") or "").strip()
+        # Running from the standby, an empty disk (or stick) can take the
+        # rebuilt main system, even the old main disk once it is wiped.
+        # os-clone --reverse writes only to empty disks too.
+        rebuild_ok = on_standby and role == "empty" and eligible
+        rebuild_boot_ok = on_standby and role == "empty" and boot_eligible
         if serial and serial in main_serials and role != "system":
             # Running from the standby: never offer, or advise wiping,
             # the main system's own devices.
@@ -543,6 +548,8 @@ def disk_rows(devices=None, config=None, info=None, used=None,
             "role": role,
             "eligible": eligible,
             "boot_eligible": boot_eligible,
+            "rebuild_eligible": rebuild_ok,
+            "rebuild_boot_eligible": rebuild_boot_ok,
             "detail": detail,
             "selected": bool(serial) and serial == config["serial"],
             "bootselected": bool(serial) and serial == config["bootserial"],
@@ -746,6 +753,54 @@ def engine_args(mode, trigger, overwrite=False):
     raise ValueError(mode)
 
 
+def rebuild(to, to_boot="", dry_run=False, devices=None, config=None,
+            cmdline=None):
+    """Running from the standby: rebuild the main system on the empty disk
+    `to` (and, split layout, the empty stick `to_boot`) with os-clone
+    --reverse. Refused unless both are offered as rebuild targets."""
+    devices = lsblk() if devices is None else devices
+    config = load_config() if config is None else config
+    info = layout(devices)
+    if not running_from_standby(info, config, cmdline):
+        print("The main system is rebuilt only while the NAS runs from the "
+              "standby.", file=sys.stderr)
+        return EXIT_USAGE
+    rows = {r["serial"]: r for r in disk_rows(devices, config, info,
+                                              cmdline=cmdline)
+            if r["serial"]}
+    split = needs_boot_device(info)
+    if not to or not rows.get(to, {}).get("rebuild_eligible"):
+        print("%s is not an empty disk that can hold the main system."
+              % (to or "No disk"), file=sys.stderr)
+        return EXIT_TARGET_UNSAFE
+    if split and (not to_boot or
+                  not rows.get(to_boot, {}).get("rebuild_boot_eligible")):
+        print("%s is not an empty stick that can hold the main system's "
+              "boot files." % (to_boot or "No stick"), file=sys.stderr)
+        return EXIT_TARGET_UNSAFE
+    if not split and to_boot:
+        print("This system has no separate boot stick.", file=sys.stderr)
+        return EXIT_USAGE
+    if to == to_boot:
+        print("The disk and the stick must be two different devices.",
+              file=sys.stderr)
+        return EXIT_USAGE
+    if not engine_installed():
+        print("The clone tool %s is not installed." % engine_path(),
+              file=sys.stderr)
+        return EXIT_USAGE
+    args = [engine_path(), "--reverse", "--to", to]
+    if to_boot:
+        args += ["--to-boot", to_boot]
+    if dry_run:
+        args.append("--dry-run")
+    try:
+        return subprocess.call(args)
+    except OSError as e:
+        print("Cannot run %s: %s" % (engine_path(), e), file=sys.stderr)
+        return EXIT_FAILED
+
+
 def note_changes():
     """Let the engine note when the system last changed since the last
     copy (hourly, from watch), so changes settle from when they were made
@@ -906,12 +961,33 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
                     "disk failed, or the standby was chosen in the boot "
                     "menu.\n\nScheduled clones and the clone before updates "
                     "are paused until it runs from the main disk again.\n"
-                    "Open System > Standby system disk for details.")
+                    "If the main disk failed, rebuild the main system on a "
+                    "new, empty disk in System > Standby system disk > "
+                    "Rebuild.")
             if mail(subject, body):
                 state["standby_boot"] = bid
+                state["standby_reminded"] = now
                 sent.append(subject)
+        elif now - int(state.get("standby_reminded") or now) >= 86400:
+            # Nothing protects a NAS that runs from its standby: remind
+            # once a day until the main system is rebuilt or repaired.
+            subject = "%s is STILL running from its standby system disk" % host
+            body = ("The NAS has been running from the standby copy of its "
+                    "system disk since %s. While it does, there is no "
+                    "standby: if this disk fails too, the NAS does not "
+                    "start.\n\nRebuild the main system on a new, empty disk "
+                    "in System > Standby system disk > Rebuild, then "
+                    "restart." % time.strftime(
+                        "%Y-%m-%d %H:%M", time.localtime(
+                            int(state.get("standby_since") or now))))
+            if mail(subject, body):
+                state["standby_reminded"] = now
+                sent.append(subject)
+        state.setdefault("standby_since", now)
         write_json(WATCH_STATE, state)
         return sent
+    state.pop("standby_since", None)
+    state.pop("standby_reminded", None)
 
     if st["paused"] and st["pause_reason"] == "started" and \
             state.get("pause_mailed") != st["paused_since"]:
@@ -982,6 +1058,10 @@ def main(argv=None):
     p.add_argument("mode", choices=["clone", "check"])
     p.add_argument("--trigger", choices=["manual", "timer", "apt"],
                    default="manual")
+    p = sub.add_parser("rebuild")
+    p.add_argument("--to", required=True)
+    p.add_argument("--to-boot", default="")
+    p.add_argument("--dry-run", action="store_true")
     for name in ("may-run-scheduled", "apt-hook", "watch",
                  "booted-from-standby", "pause", "resume"):
         sub.add_parser(name)
@@ -1018,6 +1098,8 @@ def main(argv=None):
         return 0
     if args.command == "booted-from-standby":
         return 0 if booted_from_standby() else 1
+    if args.command == "rebuild":
+        return rebuild(args.to.strip(), args.to_boot.strip(), args.dry_run)
     if args.command == "pause":
         pause("manual")
         return 0

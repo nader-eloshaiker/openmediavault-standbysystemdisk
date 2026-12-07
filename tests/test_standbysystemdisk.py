@@ -603,10 +603,17 @@ class TestWatch(Temp):
         sent = self.watch()
         self.assertEqual(len(sent), 1)
         self.assertIn("STANDBY", sent[0])
-        self.assertEqual(self.watch(self.NOW + 86400), [])
+        self.assertEqual(self.watch(self.NOW + 3600), [])
+        # Nothing protects it: a reminder once a day.
+        sent = self.watch(self.NOW + 86400)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("STILL", sent[0])
+        self.assertEqual(self.watch(self.NOW + 86400 + 60), [])
         with open(ssd.BOOT_ID, "w") as f:
             f.write("boot-2\n")
-        self.assertEqual(len(self.watch()), 1)
+        sent = self.watch(self.NOW + 86400 + 120)
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("STILL", sent[0])
 
     def test_failed_mail_retried(self):
         self.put_status(result="failed", exit=1, finished=self.NOW,
@@ -798,6 +805,75 @@ class TestBootOrder(Temp):
         with open(ssd.CONFIG, "w") as f:
             json.dump({"bootentry": False}, f)
         self.assertFalse(ssd.load_config()["bootentry"])
+
+
+class TestRebuild(Temp):
+    """Running from the standby (sda): empty disks can take the rebuilt
+    main system, and only they."""
+    NEW = "NEWDISKSERIAL"
+
+    def setUp(self):
+        super().setUp()
+        self.patch("omv_mount_uuids", lambda: set())
+        self.patch("root_used_bytes", lambda: 30 * GiB)
+        with open(ssd.ENGINE_STAMP, "w") as f:
+            f.write("cloned=1\ncloned_at=x\nfrom=%s\n" % MAIN)
+        self.devices = [
+            system_disk("sda", SPARE),          # the running standby
+            disk("sdb", self.NEW),              # new and empty
+            disk("sdc", MAIN),                  # the old main, wiped
+            disk("sdd", "DATASERIAL", [part("sdd1", "ext4")]),
+        ]
+
+    def rows(self, cmdline=ssd.MARKER):
+        return {r["devicefile"]: r for r in ssd.disk_rows(
+            self.devices, config(), used=30 * GiB, omv_uuids=set(),
+            cmdline=cmdline)}
+
+    def test_only_empty_disks_on_the_standby(self):
+        rows = self.rows()
+        self.assertTrue(rows["/dev/sdb"]["rebuild_eligible"])
+        # The wiped old main disk is still never offered as the standby,
+        # but it may take the rebuilt main system.
+        self.assertEqual(rows["/dev/sdc"]["role"], "mainsystem")
+        self.assertFalse(rows["/dev/sdc"]["eligible"])
+        self.assertTrue(rows["/dev/sdc"]["rebuild_eligible"])
+        self.assertFalse(rows["/dev/sdd"]["rebuild_eligible"])
+        self.assertFalse(rows["/dev/sda"]["rebuild_eligible"])
+        self.assertFalse(any(r["rebuild_boot_eligible"]
+                             for r in rows.values()))   # one-disk layout
+
+    def test_nothing_on_the_main_system(self):
+        self.devices[0] = system_disk("sda", MAIN)
+        self.devices[2] = disk("sdc", "OTHEREMPTY")
+        rows = self.rows(cmdline="")
+        self.assertTrue(rows["/dev/sdb"]["eligible"])
+        self.assertFalse(any(r["rebuild_eligible"] for r in rows.values()))
+        self.fake_engine()
+        self.assertEqual(ssd.rebuild(self.NEW, devices=self.devices,
+                                     config=config(), cmdline=""),
+                         ssd.EXIT_USAGE)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "args")))
+
+    def test_rebuild_runs_the_engine(self):
+        self.fake_engine()
+        self.assertEqual(ssd.rebuild(self.NEW, dry_run=True,
+                                     devices=self.devices, config=config(),
+                                     cmdline=ssd.MARKER), 0)
+        self.assertEqual(self.engine_args_seen(),
+                         ["--reverse", "--to", self.NEW, "--dry-run"])
+
+    def test_rebuild_refuses_other_disks(self):
+        self.fake_engine()
+        for serial in ("DATASERIAL", SPARE, "GONE", ""):
+            self.assertEqual(ssd.rebuild(serial, devices=self.devices,
+                                         config=config(),
+                                         cmdline=ssd.MARKER),
+                             ssd.EXIT_TARGET_UNSAFE, serial)
+        self.assertEqual(ssd.rebuild(self.NEW, "STICK", devices=self.devices,
+                                     config=config(), cmdline=ssd.MARKER),
+                         ssd.EXIT_USAGE)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "args")))
 
 
 class TestNextRun(unittest.TestCase):

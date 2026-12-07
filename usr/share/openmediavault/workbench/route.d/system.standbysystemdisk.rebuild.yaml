@@ -1,0 +1,8 @@
+version: "1.0"
+type: route
+data:
+  url: "/system/standbysystemdisk/rebuild"
+  title: _("Rebuild")
+  # Without this OMV never loads the page's data (getRebuild).
+  editing: true
+  component: omv-system-standbysystemdisk-rebuild-form-page

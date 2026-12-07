@@ -52,6 +52,8 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		$this->registerMethod("pause");
 		$this->registerMethod("resume");
 		$this->registerMethod("togglePause");
+		$this->registerMethod("getRebuild");
+		$this->registerMethod("rebuild");
 	}
 
 	public function getSettings($params, $context)
@@ -176,6 +178,8 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			$row['selectable'] = !empty($row['eligible']) || $mine;
 			$row['bootselectable'] = !empty($row['boot_eligible']) || $mineBoot;
 			$row['usable'] = !empty($row['eligible']) || !empty($row['boot_eligible']);
+			$row['rebuildselectable'] = !empty($row['rebuild_eligible']);
+			$row['rebuildbootselectable'] = !empty($row['rebuild_boot_eligible']);
 			$row['description'] = $this->diskText($row);
 			$rows[] = $row;
 		}
@@ -281,7 +285,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		}
 		if (!empty($st['booted_from_standby'])) {
 			$lines[] = gettext(
-				"This NAS is running from the STANDBY disk, not from the main system disk: either the main disk failed or the standby was chosen in the boot menu. Nothing is copied while it runs from here, so the standby is never overwritten by itself. Repair or replace the main disk, then start from it again; when it is ready, click Pause / resume copies there.");
+				"This NAS is running from the STANDBY disk, not from the main system disk: either the main disk failed or the standby was chosen in the boot menu. Nothing is copied while it runs from here, so the standby is never overwritten by itself. While it runs from here there is no standby. If the main disk failed, rebuild the main system on a new, empty disk in the Rebuild tab, then restart. If the main disk is fine, simply restart from it; when it is ready, click Pause / resume copies there.");
 		} elseif (!empty($st['paused'])) {
 			$lines[] = (($st['pause_reason'] ?? "") === "started") ?
 				gettext(
@@ -345,6 +349,112 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 	}
 
 	/**
+	 * The Rebuild page: what it does, and whether it can be used now.
+	 */
+	public function getRebuild($params, $context)
+	{
+		$this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+		$st = $this->helper(["status", "--json"]);
+		$onStandby = !empty($st['booted_from_standby']);
+		$split = ($st['layout'] ?? "") === "split";
+		if (!$onStandby) {
+			$intro = gettext("Nothing to do now: the NAS is running from its main system disk.\n\nThis page is for after the main system disk has failed and the NAS has started from the standby. It then copies the running system onto a new, empty disk, which becomes the main system again.");
+		} else {
+			$intro = implode("\n\n", [
+				gettext("The NAS is running from the STANDBY disk. While it does, there is no standby: if this disk fails too, the NAS does not start. Rebuild the main system as soon as you can."),
+				$split ?
+					gettext("1. Fit a new, empty disk and a new, empty USB stick. To reuse the old ones, wipe them first in Storage › Disks. Only empty devices are listed below.") :
+					gettext("1. Fit a new, empty disk. To reuse the old one, wipe it first in Storage › Disks. Only empty disks are listed below."),
+				$split ?
+					gettext("2. Choose the disk and the stick, and type their serial numbers to confirm. Everything on them is erased.") :
+					gettext("2. Choose the disk, and type its serial number to confirm. Everything on it is erased."),
+				gettext("3. Click Show what it does to see the plan, then Rebuild. The running system, with everything done on it since it started, is copied to the new disk, which becomes the main system and first in the firmware's boot order. This takes a few minutes; the NAS keeps working."),
+				gettext("4. Restart the NAS. It starts from the new main system. Copies stay paused, so this standby keeps what it has, until you click Pause / resume copies on the Status page."),
+			]);
+		}
+		return [
+			"onstandby" => $onStandby,
+			"split" => $split,
+			"canrebuild" => $onStandby && !empty($st['supported']) &&
+				!empty($st['engine_installed']),
+			"introtext" => $intro,
+			"rebuildserial" => "",
+			"confirmserial" => "",
+			"rebuildbootserial" => "",
+			"confirmbootserial" => "",
+		];
+	}
+
+	/**
+	 * Running from the standby: rebuild the main system on an empty disk
+	 * (and stick), as a background task with live output. With dryrun,
+	 * only show what it would do.
+	 */
+	public function rebuild($params, $context)
+	{
+		$this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+		$this->validateMethodParams($params, "rpc.standbysystemdisk.rebuild");
+		$st = $this->helper(["status", "--json"]);
+		if (empty($st['booted_from_standby'])) {
+			throw new \OMV\Exception(gettext(
+				"The NAS is running from its main system disk, so there is nothing to rebuild."));
+		}
+		$split = ($st['layout'] ?? "") === "split";
+		$to = trim($params['rebuildserial']);
+		$toBoot = $split ? trim($params['rebuildbootserial']) : "";
+		$rows = [];
+		foreach ($this->helper(["disks", "--json"]) as $row) {
+			$rows[$row['serial']] = $row;
+		}
+		if ($to === "" || empty($rows[$to]['rebuild_eligible'])) {
+			throw new \OMV\Exception(gettext(
+				"Choose an empty disk for the main system. Only empty disks can be used."));
+		}
+		if ($split && ($toBoot === "" || empty($rows[$toBoot]['rebuild_boot_eligible']))) {
+			throw new \OMV\Exception(gettext(
+				"Choose an empty stick for the main system's boot files. Only empty devices can be used."));
+		}
+		if ($split && $to === $toBoot) {
+			throw new \OMV\Exception(gettext(
+				"The disk and the stick must be two different devices."));
+		}
+		$dryRun = !empty($params['dryrun']);
+		if (!$dryRun) {
+			if (trim($params['confirmserial'] ?? "") !== $to) {
+				throw new \OMV\Exception(sprintf(gettext(
+					"Everything on %s (%s) will be erased. Type its serial number %s to confirm."),
+					$rows[$to]['devicefile'], $rows[$to]['model'], $to));
+			}
+			if ($split && trim($params['confirmbootserial'] ?? "") !== $toBoot) {
+				throw new \OMV\Exception(sprintf(gettext(
+					"Everything on %s (%s) will be erased. Type its serial number %s to confirm."),
+					$rows[$toBoot]['devicefile'], $rows[$toBoot]['model'], $toBoot));
+			}
+		}
+		$args = ["rebuild", "--to", $to];
+		if ($split) {
+			$args = array_merge($args, ["--to-boot", $toBoot]);
+		}
+		if ($dryRun) {
+			$args[] = "--dry-run";
+		}
+		return $this->execBgProc(function($bgStatusFilename, $bgOutputFilename)
+				use ($args, $dryRun) {
+			$cmd = new \OMV\System\Process(array_merge([self::HELPER], $args));
+			$cmd->setRedirect2to1();
+			$exitStatus = $this->exec($cmd, $output, $bgOutputFilename);
+			if (0 !== $exitStatus) {
+				throw new \OMV\Exception($this->exitText("rebuild", $exitStatus));
+			}
+			file_put_contents($bgOutputFilename, "\n" . ($dryRun ?
+				gettext("Nothing was written. Type the serial numbers and click Rebuild to do it.") :
+				gettext("Done. Restart the NAS to run from the new main system. Copies stay paused until you click Pause / resume copies on the Status page.")) .
+				"\n", FILE_APPEND);
+			return $output;
+		});
+	}
+
+	/**
 	 * Clone now (background task with live output).
 	 */
 	public function cloneNow($params, $context)
@@ -353,7 +463,7 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 		$st = $this->helper(["status", "--json"]);
 		if (!empty($st['booted_from_standby'])) {
 			throw new \OMV\Exception(gettext(
-				"This NAS is running from the standby disk, so it cannot copy itself onto it. See the documentation on rebuilding the main disk."));
+				"This NAS is running from the standby disk, so it cannot copy itself onto it. To rebuild the main system, open the Rebuild tab."));
 		}
 		if (empty($st['can_clone'])) {
 			throw new \OMV\Exception($this->stateText($st));
@@ -820,6 +930,9 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			return gettext("The clone tool does not support how this system is installed.");
 		case self::EXIT_STANDBY_STARTED:
 			return gettext("Left alone: the standby was started since the last copy and may hold work. Copies are paused; click Pause / resume copies to replace it.");
+		}
+		if ($mode === "rebuild") {
+			return sprintf(gettext("The rebuild FAILED (exit status %d); see the output above. The NAS keeps running from the standby; the new disk may hold a half-made copy, which a new rebuild replaces once the disk is wiped."), $exitStatus);
 		}
 		return sprintf($mode === "clone" ?
 			gettext("The clone FAILED (exit status %d); see the output above. The standby may not start until a clone succeeds.") :

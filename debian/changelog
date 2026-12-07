@@ -25,9 +25,11 @@ openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
     standby that holds work, or a main disk still being repaired, is
     never copied over without asking. Pause / resume copies on the
     Status page.
-  * os-clone --reverse: when the main disk has died, rebuild the main
-    system from the standby on a new, empty disk (and stick), from the
-    command line while running from the standby. Copies pause on the
+  * Rebuild: when the main disk has died, rebuild the main system from
+    the standby on a new, empty disk (and stick), on the Rebuild tab or
+    with os-clone --reverse. Only empty disks are offered, the plan can
+    be shown first, and the serial numbers must be typed. While the NAS
+    runs from the standby, a mail reminds daily. Copies pause on the
     rebuilt system until resumed.
   * System > Standby system disk: Status (with Clone now and Check),
     Settings and a list of the disks with why each can or cannot hold

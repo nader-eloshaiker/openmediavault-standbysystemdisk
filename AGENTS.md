@@ -42,12 +42,12 @@ workbench) configures it.
 
 | Path | What |
 |-|-|
-| `usr/sbin/omv-standbysystemdisk` | the helper (`status`, `disks`, `run`, `may-run-scheduled`, `apt-hook`, `watch`, `booted-from-standby`) |
+| `usr/sbin/omv-standbysystemdisk` | the helper (`status`, `disks`, `run`, `rebuild`, `may-run-scheduled`, `apt-hook`, `watch`, `booted-from-standby`, `pause`, `resume`) |
 | `tests/test_standbysystemdisk.py` | unit tests with fake lsblk trees and a fake engine |
 | `usr/sbin/os-clone` | the engine: makes, checks and marks the copy; single layout (one disk) and split layout (stick + disk) |
 | `os-clone/` | the engine's notes and tests; `make -C os-clone integration` copies on loop devices in Docker, both layouts |
 | `srv/salt/omv/deploy/standbysystemdisk/` | settings files, timer schedule, apt hook |
-| `usr/share/openmediavault/` | datamodel, RPC (`StandbySystemDisk`), engine module, workbench (System › Standby system disk: Status, Settings, Disks), dashboard widget |
+| `usr/share/openmediavault/` | datamodel, RPC (`StandbySystemDisk`), engine module, workbench (System › Standby system disk: Status, Settings, Disks, Rebuild), dashboard widget |
 | `debian/` | packaging; units `standbysystemdisk-clone.{service,timer}` and `standbysystemdisk-watch.{service,timer}` |
 | `docs/` | developer documents: `design.md` (decisions), `engine-contract.md` (os-clone), `testing.md` (VM plan) |
 | `docs/` (the rest) | the website (GitHub Pages from `main /docs`, https://nader-eloshaiker.github.io/openmediavault-standbysystemdisk/); `_config.yml` keeps the developer documents and `seo-notes.md` off it; never sent to the fork |

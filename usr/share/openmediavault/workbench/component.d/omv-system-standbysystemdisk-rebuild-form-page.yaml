@@ -1,0 +1,186 @@
+version: "1.0"
+type: component
+data:
+  name: omv-system-standbysystemdisk-rebuild-form-page
+  type: formPage
+  config:
+    request:
+      service: StandbySystemDisk
+      get:
+        method: getRebuild
+    fields:
+      - type: hidden
+        name: onstandby
+        value: false
+        submitValue: false
+      - type: hidden
+        name: split
+        value: false
+        submitValue: false
+      - type: hidden
+        name: canrebuild
+        value: false
+        submitValue: false
+      - type: textarea
+        name: introtext
+        label: _("Rebuild the main system")
+        readonly: true
+        rows: 12
+        submitValue: false
+      - type: select
+        name: rebuildserial
+        label: _("New main system disk")
+        placeholder: _("Choose an empty disk ...")
+        value: ""
+        valueField: serial
+        textField: description
+        store:
+          proxy:
+            service: StandbySystemDisk
+            get:
+              method: getDisks
+          filters:
+            - operator: truthy
+              arg0:
+                prop: rebuildselectable
+        modifiers:
+          - type: visible
+            constraint:
+              operator: truthy
+              arg0:
+                prop: onstandby
+      - type: textInput
+        name: confirmserial
+        label: _("Type the serial number of this disk to confirm")
+        value: ""
+        autocomplete: "off"
+        modifiers:
+          - type: visible
+            constraint:
+              operator: notEmpty
+              arg0:
+                prop: rebuildserial
+      - type: select
+        name: rebuildbootserial
+        label: _("New main boot stick")
+        placeholder: _("Choose an empty stick ...")
+        value: ""
+        valueField: serial
+        textField: description
+        store:
+          proxy:
+            service: StandbySystemDisk
+            get:
+              method: getDisks
+          filters:
+            - operator: truthy
+              arg0:
+                prop: rebuildbootselectable
+        modifiers:
+          - type: visible
+            constraint:
+              operator: and
+              arg0:
+                operator: truthy
+                arg0:
+                  prop: onstandby
+              arg1:
+                operator: truthy
+                arg0:
+                  prop: split
+      - type: textInput
+        name: confirmbootserial
+        label: _("Type the serial number of this stick to confirm")
+        value: ""
+        autocomplete: "off"
+        modifiers:
+          - type: visible
+            constraint:
+              operator: notEmpty
+              arg0:
+                prop: rebuildbootserial
+    buttons:
+      - text: _("Show what it does")
+        enabledConstraint:
+          operator: and
+          arg0:
+            operator: truthy
+            arg0:
+              prop: canrebuild
+          arg1:
+            operator: notEmpty
+            arg0:
+              prop: rebuildserial
+        execute:
+          type: taskDialog
+          taskDialog:
+            config:
+              title: _("What the rebuild would do (nothing is written) ...")
+              startOnInit: true
+              request:
+                service: StandbySystemDisk
+                method: rebuild
+                params:
+                  rebuildserial: "{{ rebuildserial }}"
+                  rebuildbootserial: "{{ rebuildbootserial }}"
+                  dryrun: true
+      # Enabled only once the typed serial numbers match the chosen
+      # devices; the RPC checks them again.
+      - text: _("Rebuild")
+        class: omv-background-color-pair-red
+        enabledConstraint:
+          operator: and
+          arg0:
+            operator: and
+            arg0:
+              operator: truthy
+              arg0:
+                prop: canrebuild
+            arg1:
+              operator: and
+              arg0:
+                operator: notEmpty
+                arg0:
+                  prop: rebuildserial
+              arg1:
+                operator: eq
+                arg0:
+                  prop: confirmserial
+                arg1:
+                  prop: rebuildserial
+          arg1:
+            operator: or
+            arg0:
+              operator: falsy
+              arg0:
+                prop: split
+            arg1:
+              operator: and
+              arg0:
+                operator: notEmpty
+                arg0:
+                  prop: rebuildbootserial
+              arg1:
+                operator: eq
+                arg0:
+                  prop: confirmbootserial
+                arg1:
+                  prop: rebuildbootserial
+        confirmationDialogConfig:
+          template: confirmation-critical
+          message: _("Erase the disk {{ rebuildserial }}{% if split %} and the stick {{ rebuildbootserial }}{% endif %} and make them the main system? Everything on them is lost. The running system is copied to them and becomes first in the firmware's boot order. The standby itself is not changed.")
+        execute:
+          type: taskDialog
+          taskDialog:
+            config:
+              title: _("Rebuilding the main system ...")
+              startOnInit: true
+              request:
+                service: StandbySystemDisk
+                method: rebuild
+                params:
+                  rebuildserial: "{{ rebuildserial }}"
+                  rebuildbootserial: "{{ rebuildbootserial }}"
+                  confirmserial: "{{ confirmserial }}"
+                  confirmbootserial: "{{ confirmbootserial }}"
+                  dryrun: false

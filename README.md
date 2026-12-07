@@ -171,30 +171,45 @@ the main disk again, the first copy finds that mark and leaves the
 standby alone: copies **pause** (Status page, and a mail with
 notifications on) until you click **Pause / resume copies**. So a main
 disk you are still repairing is never copied over a standby you worked
-on. Then:
+on.
 
-1. Fit a new main system disk (and, with the USB stick layout, a new
-   stick). To reuse the old disk, wipe it first in Storage › Disks:
+While the NAS runs from the standby, there is no standby: if this disk
+fails too, the NAS does not start. The Status page says so, and with
+notifications on, a mail comes every day until the main system is back.
+
+### Rebuilding the main system
+
+If the main disk failed, rebuild it while the NAS runs from the standby:
+
+1. Fit a new, empty disk (and, with the USB stick layout, a new, empty
+   stick). To reuse the old one, wipe it first in Storage › Disks:
    nothing is ever written over a disk that holds something.
-2. While still running from the standby, rebuild the main system on it.
-   This is the one step not on the web UI: log in to the NAS as root
-   (over SSH, or at its screen and keyboard) and run **os-clone**, the
-   copy tool the plugin uses. Use the serial numbers shown in Storage ›
-   Disks; try it with `--dry-run` first:
+2. Open **System › Standby system disk › Rebuild**. It lists only empty
+   disks. Choose the new disk (and stick), and type their serial numbers
+   to confirm.
+3. Click **Show what it does** to see the plan; nothing is written.
+   Then click **Rebuild** and confirm. The running system, with the work
+   you did on it, is copied to the new disk, which becomes the main
+   system with the boot entry **OMV main** first. The NAS keeps working
+   meanwhile.
+4. Restart. The NAS runs from the new main disk, and copies are paused,
+   so the standby keeps what it has. When you are happy with the new
+   main disk, click **Pause / resume copies** on the Status page; the
+   next copy refreshes the standby.
 
-   ```sh
-   os-clone --reverse --to NEW_DISK_SERIAL --dry-run
-   os-clone --reverse --to NEW_DISK_SERIAL
-   # USB stick layout: name the new stick too
-   os-clone --reverse --to NEW_DISK_SERIAL --to-boot NEW_STICK_SERIAL
-   ```
+The same can be done from a root shell with **os-clone**, the copy tool
+the plugin uses:
 
-   This copies the standby, with the work you did on it, to the new disk
-   and makes it start as the main system, with the boot entry **OMV
-   main** first.
-3. Restart. The NAS runs from the new main disk, and copies are paused,
-   so the standby keeps what it has. When you are happy with the new main disk, click **Pause / resume
-   copies** on the Status page; the next copy refreshes the standby.
+```sh
+os-clone --reverse --to NEW_DISK_SERIAL --dry-run
+os-clone --reverse --to NEW_DISK_SERIAL
+# USB stick layout: name the new stick too
+os-clone --reverse --to NEW_DISK_SERIAL --to-boot NEW_STICK_SERIAL
+```
+
+If the main disk is fine (you chose the standby in the boot menu),
+simply restart from it, and click **Pause / resume copies** when it is
+ready to be copied again.
 
 ## Pausing copies
 

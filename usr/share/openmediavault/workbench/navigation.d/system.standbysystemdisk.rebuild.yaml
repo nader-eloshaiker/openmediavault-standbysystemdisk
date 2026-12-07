@@ -1,0 +1,8 @@
+version: "1.0"
+type: navigation-item
+data:
+  path: "system.standbysystemdisk.rebuild"
+  text: _("Rebuild")
+  position: 40
+  icon: "mdi:backup-restore"
+  url: "/system/standbysystemdisk/rebuild"

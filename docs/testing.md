@@ -84,6 +84,14 @@ that writes a disk or reboots the VM.
    copies**, then **Clone now** copies 0.1 GiB, and Check passes. The
    old firmware entry for the stick no longer matches it (the new stick
    has a new disk ID); remove it by hand with `efibootmgr -b XXXX -B`.
+   **From the web UI** (not yet run on hardware): on the standby, the
+   Rebuild tab lists only empty disks (a wiped old main disk too, never
+   the running standby or a data disk). *Show what it does* prints the
+   `--dry-run` plan; *Rebuild* stays greyed out until the typed serial
+   numbers match, then asks for a ticked confirmation; the task dialog
+   shows os-clone's output and ends with *Restart the NAS*. With
+   notifications on, a second mail arrives a day after the standby
+   started (*STILL running from its standby*).
 6. **apt hook.** With *Copy before every update* on, `apt-get install
    --reinstall nano` clones first. Detach the standby: apt stops with the
    message and changes nothing; `STANDBYSYSTEMDISK_SKIP=1 apt-get ...`

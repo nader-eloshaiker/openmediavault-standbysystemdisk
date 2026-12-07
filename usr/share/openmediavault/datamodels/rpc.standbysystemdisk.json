@@ -21,5 +21,19 @@
 				"excludes": { "type": "string", "required": true }
 			}
 		}
+	},
+	{
+		"type": "rpc",
+		"id": "rpc.standbysystemdisk.rebuild",
+		"params": {
+			"type": "object",
+			"properties": {
+				"rebuildserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": true },
+				"rebuildbootserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": false },
+				"confirmserial": { "type": "string", "required": false },
+				"confirmbootserial": { "type": "string", "required": false },
+				"dryrun": { "type": "boolean", "required": true }
+			}
+		}
 	}
 ]
