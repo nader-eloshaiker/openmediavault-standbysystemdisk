@@ -3,6 +3,9 @@
 # This file is distributed under the same license as the openmediavault-standbysystemdisk package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 # 
+# Translators:
+# Marcelo Esteves <marcelopge@gmail.com>, 2026
+# 
 #, fuzzy
 msgid ""
 msgstr ""
@@ -10,6 +13,7 @@ msgstr ""
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-07 12:18+0000\n"
 "PO-Revision-Date: 2026-12-07 12:20+0000\n"
+"Last-Translator: Marcelo Esteves <marcelopge@gmail.com>, 2026\n"
 "Language-Team: Portuguese (Brazil) (https://app.transifex.com/openmediavault-plugin-developers/teams/1854/pt_BR/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -35,7 +39,7 @@ msgid "(paused: running from the standby disk)"
 msgstr ""
 
 msgid ", %s copied"
-msgstr ""
+msgstr ", %s copiado"
 
 msgid ", and before every update"
 msgstr ""
@@ -46,13 +50,13 @@ msgid ""
 msgstr ""
 
 msgid "1 day"
-msgstr ""
+msgstr "1 dia"
 
 msgid "1 month"
-msgstr ""
+msgstr "1 mês"
 
 msgid "1 week"
-msgstr ""
+msgstr "1 semana"
 
 msgid ""
 "1. Fit a new, empty disk and a new, empty USB stick. To reuse the old ones, "
@@ -65,10 +69,10 @@ msgid ""
 msgstr ""
 
 msgid "2 days"
-msgstr ""
+msgstr "2 dias"
 
 msgid "2 weeks"
-msgstr ""
+msgstr "2 semanas"
 
 msgid ""
 "2. Choose the disk and the stick, and type their serial numbers to confirm. "
@@ -81,7 +85,7 @@ msgid ""
 msgstr ""
 
 msgid "3 days"
-msgstr ""
+msgstr "3 dias"
 
 msgid ""
 "3. Click Show what it does to see the plan, then Rebuild. The running "
@@ -97,7 +101,7 @@ msgid ""
 msgstr ""
 
 msgid "5 days"
-msgstr ""
+msgstr "5 dias"
 
 msgid "; a change is copied once the system has stayed the same for %d days"
 msgstr ""
@@ -119,7 +123,7 @@ msgid "Add a boot entry for the standby"
 msgstr ""
 
 msgid "Advanced"
-msgstr ""
+msgstr "Avançado"
 
 msgid "Another copy is already running. Try again when it has finished."
 msgstr ""
@@ -146,7 +150,7 @@ msgid "Cannot read the state of the standby system disk."
 msgstr ""
 
 msgid "Capacity"
-msgstr ""
+msgstr "Capacidade"
 
 msgid ""
 "Change the firmware boot order so that it tries the main system first, then "
@@ -166,7 +170,7 @@ msgid "Checking the standby disk ..."
 msgstr ""
 
 msgid "Choose a disk ..."
-msgstr ""
+msgstr "Escolha um disco ..."
 
 msgid "Choose a stick or disk ..."
 msgstr ""
@@ -193,7 +197,7 @@ msgid "Choose the stick that holds the standby's boot files."
 msgstr ""
 
 msgid "Clone"
-msgstr ""
+msgstr "Clonar"
 
 msgid "Clone now"
 msgstr ""
@@ -248,10 +252,10 @@ msgid "Copying the system to the standby disk ..."
 msgstr ""
 
 msgid "Disk"
-msgstr ""
+msgstr "Disco"
 
 msgid "Disks"
-msgstr ""
+msgstr "Discos"
 
 msgid ""
 "Done. Restart the NAS to run from the new main system. Copies stay paused "
@@ -331,7 +335,7 @@ msgid ""
 msgstr ""
 
 msgid "FAILED"
-msgstr ""
+msgstr "FALHOU"
 
 msgid "Firmware boot order"
 msgstr ""
@@ -379,7 +383,7 @@ msgid "Last good copy"
 msgstr ""
 
 msgid "Last run"
-msgstr ""
+msgstr "Última execução"
 
 msgid ""
 "Left alone: the standby was started since the last copy and may hold work. "
@@ -393,10 +397,10 @@ msgid "Main disk"
 msgstr ""
 
 msgid "Message"
-msgstr ""
+msgstr "Mensagem"
 
 msgid "Model"
-msgstr ""
+msgstr "Modelo"
 
 msgid "NOT COPIED: the standby was not recognised"
 msgstr ""
@@ -416,7 +420,7 @@ msgid "Needs attention"
 msgstr ""
 
 msgid "Never"
-msgstr ""
+msgstr "Nunca"
 
 msgid "New main boot stick"
 msgstr ""
@@ -470,7 +474,7 @@ msgid ""
 msgstr ""
 
 msgid "OK"
-msgstr ""
+msgstr "OK"
 
 msgid ""
 "Once settled copies a change (packages, settings, boot files, files in /opt,"
@@ -533,7 +537,7 @@ msgid ""
 msgstr ""
 
 msgid "Repair boot order"
-msgstr ""
+msgstr "Reparar ordem de boot"
 
 msgid "Repairing the firmware boot order ..."
 msgstr ""
@@ -565,7 +569,7 @@ msgid "Serial %s: NOT CONNECTED"
 msgstr ""
 
 msgid "Serial number"
-msgstr ""
+msgstr "Número de série"
 
 msgid "Settings"
 msgstr ""
@@ -606,7 +610,7 @@ msgid "Status"
 msgstr ""
 
 msgid "System"
-msgstr ""
+msgstr "Sistema"
 
 msgid ""
 "That %s cannot hold this part of the standby copy. See the Disks tab for "
@@ -775,7 +779,7 @@ msgid "Type the serial number of this stick to confirm"
 msgstr ""
 
 msgid "Unknown"
-msgstr ""
+msgstr "Desconhecido"
 
 msgid "Up to date"
 msgstr ""
@@ -809,7 +813,7 @@ msgid "before an update"
 msgstr ""
 
 msgid "disk"
-msgstr ""
+msgstr "disco"
 
 msgid "less than an hour ago"
 msgstr ""
@@ -818,7 +822,7 @@ msgid "next start only"
 msgstr ""
 
 msgid "off"
-msgstr ""
+msgstr "desligado"
 
 msgid ""
 "only PCs with 64-bit Intel or AMD processors are supported, not ARM boards "
@@ -878,4 +882,4 @@ msgid ""
 msgstr ""
 
 msgid "unknown model"
-msgstr ""
+msgstr "modelo desconhecido"
