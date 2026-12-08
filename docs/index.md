@@ -1,9 +1,9 @@
 ---
 title: A standby system disk for OpenMediaVault
 description: >-
-  A second, ready-to-boot copy of your OpenMediaVault system disk. If the
-  disk dies, the NAS starts from the copy. If a change breaks something,
-  you can start the last good system instead.
+  A second, ready-to-boot copy of your OpenMediaVault boot and system
+  disks. If either dies, the NAS starts from the copy. If a change breaks
+  something, you can start the last good system instead.
 image: /images/banner.png
 ---
 
@@ -26,9 +26,14 @@ those becomes a rebuild-from-scratch weekend.
 
 ## What you get
 
-- **The system disk dies, the NAS starts anyway.** The copy has its own
-  entry in the firmware's boot order, right after the main disk. When the
-  main disk is gone, the firmware simply moves on to the copy.
+- **The boot stick or system disk dies, the NAS starts anyway.** The copy
+  has its own entry in the firmware's boot order, right after the main
+  one. When the main disk is gone, the firmware simply moves on to the
+  copy.
+- **A separate boot stick is covered too.** Lots of NAS boxes can't start
+  from their SATA disks, so OMV boots from a USB stick and runs from
+  another disk. The plugin copies both, onto a second stick and a second
+  disk, and keeps them in step.
 - **A change goes wrong, you go back.** Pick **OMV standby** in the boot
   menu and the NAS starts the last good system.
 - **It is careful about what it copies.** A change only reaches the copy
