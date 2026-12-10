@@ -205,8 +205,8 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 				"selected" => !$boot,
 				"bootselected" => $boot,
 				"statustext" => $boot ?
-					gettext("The chosen standby boot stick is not connected.") :
-					gettext("The chosen standby disk is not connected."),
+					gettext("The selected standby boot stick is not connected.") :
+					gettext("The selected standby disk is not connected."),
 				"description" => sprintf(gettext("Serial %s (not connected)"), $serial),
 			];
 		}

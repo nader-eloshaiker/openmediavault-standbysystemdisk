@@ -1102,7 +1102,7 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
             # Nothing protects a NAS that runs from its standby: remind
             # once a day until the main system is rebuilt or repaired.
             subject = "%s is STILL running from its standby system disk" % host
-            body = ("The NAS runs from the standby disk since %s. There is "
+            body = ("The NAS has run from the standby disk since %s. There is "
                     "no standby now: if this disk also fails, the NAS cannot "
                     "start.\n\nRebuild the main disk on a new, empty disk "
                     "in System > Standby system disk > Rebuild. Then restart "
