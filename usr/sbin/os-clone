@@ -68,7 +68,7 @@ STARTED = "/var/lib/os-clone/standby-started"
 # pauses copies when it finds it, then deletes it.
 REBUILT = "/var/lib/os-clone/rebuilt"
 # The standby's key: 64 random hex digits that a copy started by hand
-# (--trigger manual, Clone now) leaves on the standby, at KEY on its / and,
+# (--trigger manual, Copy now) leaves on the standby, at KEY on its / and,
 # in the split layout, at BOOT_KEY on its /boot (the stick). The main
 # system keeps only the key's SHA-256, at KEY_DIGEST. A scheduled or
 # pre-update copy writes only to a standby that holds the key (else exit
@@ -1067,7 +1067,7 @@ def key_matches(key, digest):
 def unconfirmed(why):
     return Stop(E_UNCONFIRMED, "%s, so nothing was written. Scheduled and "
                 "pre-update copies write only to a standby that holds the "
-                "key of this system's last copy started by hand (Clone now)"
+                "key of this system's last copy started by hand (Copy now)"
                 % why)
 
 
@@ -1097,12 +1097,12 @@ def confirm_standby(trigger, states, nodes, boot_disk, root_disk, dry_run):
         return
     digest = read_digest()
     if not digest:
-        raise unconfirmed("no copy started by hand (Clone now) has been made "
+        raise unconfirmed("no copy started by hand (Copy now) has been made "
                           "to this standby since os-clone 0.2.0")
     for kind, d in (("boot", boot_disk), ("root", root_disk)):
         if d and states[kind] == "empty":
             raise unconfirmed("the standby %s %s is empty: a new standby "
-                              "gets its first copy only from Clone now" % (
+                              "gets its first copy only from Copy now" % (
                                   "stick" if kind == "boot" else "disk",
                                   d["serial"]))
     if dry_run:
@@ -1823,7 +1823,7 @@ def key_problems(standby):
     and pre-update copies would write to it."""
     digest = read_digest()
     if not digest:
-        return ["no copy started by hand (Clone now) has been made to this "
+        return ["no copy started by hand (Copy now) has been made to this "
                 "standby since os-clone 0.2.0, so scheduled and pre-update "
                 "copies do not write to it"]
     keys = [read_key(TARGET, KEY)]

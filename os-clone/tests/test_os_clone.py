@@ -800,7 +800,7 @@ class TestSettledCopies(unittest.TestCase):
                              "waiting")
             self.assertEqual(oc.plan(self.s, trigger, copy, saved, ch, 2 * D),
                              "copy")
-        # Clone now, Every time, no saved fingerprint, an empty standby.
+        # Copy now, Every time, no saved fingerprint, an empty standby.
         self.assertEqual(oc.plan(self.s, "manual", copy, saved, ch, D), "copy")
         self.assertEqual(oc.plan(dict(self.s, scheduled_copy="always"),
                                  "timer", copy, saved, None, D), "copy")
@@ -1185,7 +1185,7 @@ class TestStandbyKey(unittest.TestCase):
         # A new standby, or an install updated from os-clone 0.1.
         self.fake_standby({})
         for trigger in ("timer", "apt"):
-            self.assertIn("Clone now", self.refused(trigger=trigger))
+            self.assertIn("Copy now", self.refused(trigger=trigger))
         self.assertEqual(self.read, [])
 
     def test_empty_device_never_prepared_automatically(self):
@@ -1282,7 +1282,7 @@ class TestStandbyKey(unittest.TestCase):
         old, oc.TARGET = oc.TARGET, self.t
         try:
             single, split = {"boot": None}, {"boot": {"name": "/dev/sdc2"}}
-            self.assertIn("Clone now", oc.key_problems(single)[0])
+            self.assertIn("Copy now", oc.key_problems(single)[0])
             self.keep(KEY_A)
             self.assertIn("does not hold", oc.key_problems(single)[0])
             oc.write_key(self.t, oc.KEY, KEY_A)

@@ -1,3 +1,11 @@
+openmediavault-standbysystemdisk (8.0.1) stable; urgency=low
+
+  * Plainer words on every page, message and mail, written in simplified
+    technical English: short sentences, and one name for each thing (main
+    disk, standby disk, copy, BIOS). The Clone now button is now Copy now.
+
+ -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Thu, 10 Dec 2026 22:01:41 +1100
+
 openmediavault-standbysystemdisk (8.0.0) stable; urgency=low
 
   * First release: keep a bootable standby copy of the system disk on a

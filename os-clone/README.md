@@ -3,7 +3,7 @@
 The engine that makes the standby copy. It ships in the package as
 `/usr/sbin/os-clone`; the plugin writes its settings
 (`/etc/os-clone/os-clone.conf`), runs it from its timer, its apt hook and
-the Clone now and Check buttons, and reads its status file. What the
+the Copy now and Check buttons, and reads its status file. What the
 plugin relies on is in [../docs/engine-contract.md](../docs/engine-contract.md).
 This folder holds its tests.
 
@@ -33,7 +33,7 @@ system disk, LVM, RAID, encryption) is refused with exit 9.
    device itself (`blkid -p`), never only from udev's cache.
 3. Scheduled and pre-update runs (`--trigger timer`, `apt`) go on only
    if the standby holds the key that the last copy started by hand
-   (`--trigger manual`, Clone now) left on it. Else they exit 11 and
+   (`--trigger manual`, Copy now) left on it. Else they exit 11 and
    write nothing: see "The standby's key" below.
 4. On first use (by hand only), partitions and formats the empty devices.
 5. Holds dpkg's lock (timer and manual runs), so it never copies a
@@ -66,7 +66,7 @@ on a standby device), nothing copies itself (exit 3) and apt goes ahead.
 With `SCHEDULED_COPY="always"`, scheduled copies are skipped for
 `HOLD_AFTER_UPDATE_DAYS` after a copy made before an update (Settings:
 *Keep the copy from before an update*), so the system from before the
-update survives a while. Clone now always runs.
+update survives a while. Copy now always runs.
 
 With `SCHEDULED_COPY="settled"`, scheduled and pre-update runs copy a
 change only once the system has stayed the same for `SETTLE_DAYS`

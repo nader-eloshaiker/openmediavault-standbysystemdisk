@@ -23,14 +23,14 @@ data:
         submitValue: false
       - type: textarea
         name: introtext
-        label: _("Rebuild the main system")
+        label: _("Rebuild the main disk")
         readonly: true
         rows: 12
         submitValue: false
       - type: select
         name: rebuildserial
-        label: _("New main system disk")
-        placeholder: _("Choose an empty disk ...")
+        label: _("New main disk")
+        placeholder: _("Select an empty disk ...")
         value: ""
         valueField: serial
         textField: description
@@ -51,7 +51,7 @@ data:
                 prop: onstandby
       - type: textInput
         name: confirmserial
-        label: _("Type the serial number of this disk to confirm")
+        label: _("Type the serial number of this disk")
         value: ""
         autocomplete: "off"
         modifiers:
@@ -63,7 +63,7 @@ data:
       - type: select
         name: rebuildbootserial
         label: _("New main boot stick")
-        placeholder: _("Choose an empty stick ...")
+        placeholder: _("Select an empty stick ...")
         value: ""
         valueField: serial
         textField: description
@@ -90,7 +90,7 @@ data:
                   prop: split
       - type: textInput
         name: confirmbootserial
-        label: _("Type the serial number of this stick to confirm")
+        label: _("Type the serial number of this stick")
         value: ""
         autocomplete: "off"
         modifiers:
@@ -115,7 +115,7 @@ data:
           type: taskDialog
           taskDialog:
             config:
-              title: _("What the rebuild would do (nothing is written) ...")
+              title: _("What the rebuild will do (this test writes nothing) ...")
               startOnInit: true
               request:
                 service: StandbySystemDisk
@@ -168,12 +168,12 @@ data:
                   prop: rebuildbootserial
         confirmationDialogConfig:
           template: confirmation-critical
-          message: _("Erase the disk {{ rebuildserial }}{% if split %} and the stick {{ rebuildbootserial }}{% endif %} and make them the main system? Everything on them is lost. The running system is copied to them and becomes first in the firmware's boot order. The standby itself is not changed.")
+          message: _("Erase all data on the disk {{ rebuildserial }}{% if split %} and the stick {{ rebuildbootserial }}{% endif %}? The plugin then copies the running system to it, and it becomes the new main disk. The BIOS starts it first. The standby disk does not change.")
         execute:
           type: taskDialog
           taskDialog:
             config:
-              title: _("Rebuilding the main system ...")
+              title: _("Rebuilding the main disk ...")
               startOnInit: true
               request:
                 service: StandbySystemDisk

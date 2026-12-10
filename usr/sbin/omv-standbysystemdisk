@@ -31,7 +31,7 @@ Sub-commands:
                           Run the engine, passing its exit status through.
   may-run-scheduled       Exit 0 if the scheduled clone may run now
                           (ExecCondition of standbysystemdisk-clone.service).
-  apt-hook                DPkg::Pre-Invoke: clone before packages change.
+  apt-hook                DPkg::Pre-Invoke: copy before packages change.
   watch                   Mail on a failed run, a stale standby, or a boot
                           from the standby (hourly timer).
   booted-from-standby     Exit 0 when the running system is the standby.
@@ -71,7 +71,7 @@ ENGINE_STAMP = "/etc/os-clone/standby-stamp"
 # When the system last changed since the last good copy, and where
 # (written by the engine; docs/engine-contract.md).
 ENGINE_CHANGES = "/var/lib/os-clone/changes.json"
-# The SHA-256 of the key the last copy started by hand (Clone now) left on
+# The SHA-256 of the key the last copy started by hand (Copy now) left on
 # the standby. Without it, scheduled and pre-update copies write nothing
 # (engine exit 11).
 ENGINE_KEY_DIGEST = "/var/lib/os-clone/standby-key.sha256"
@@ -942,8 +942,8 @@ def apt_hook(config=None, devices=None):
     """Exit status for DPkg::Pre-Invoke. Non-zero stops apt."""
     config = load_config() if config is None else config
     if os.environ.get(SKIP_ENV) == "1":
-        print("Standby system disk: %s=1, packages change without a clone "
-              "first." % SKIP_ENV)
+        print("Standby system disk: %s=1, so the update continues without "
+              "a copy first." % SKIP_ENV)
         return 0
     if not config["enable"] or not config["aptclone"] or not config["serial"]:
         return 0
@@ -952,16 +952,16 @@ def apt_hook(config=None, devices=None):
     except (OSError, ValueError, subprocess.SubprocessError):
         info = {}
     if info.get("supported") and not configured(config, info):
-        print("Standby system disk: the standby boot stick is not chosen; "
-              "packages change without a clone first.")
+        print("Standby system disk: no standby boot stick is selected, so "
+              "the update continues without a copy first.")
         return 0
     if not engine_installed():
-        print("Standby system disk: the clone tool %s is not installed; "
-              "packages change without a clone first." % engine_path())
+        print("Standby system disk: the copy tool %s is not installed, so "
+              "the update continues without a copy first." % engine_path())
         return 0
     if read_pause()["paused"]:
-        print("Standby system disk: copies are paused; packages change "
-              "without a clone first.")
+        print("Standby system disk: automatic copies are paused, so the "
+              "update continues without a copy first.")
         return 0
     try:
         on_standby = booted_from_standby(devices, config)
@@ -969,8 +969,8 @@ def apt_hook(config=None, devices=None):
         on_standby = False
     if on_standby:
         # Never stand in the way of repairs while running from the copy.
-        print("Standby system disk: running from the STANDBY disk; no "
-              "clone is made.")
+        print("Standby system disk: the NAS runs from the STANDBY disk, so "
+              "the plugin makes no copy.")
         return 0
     print("Standby system disk: copying the system to the standby disk "
           "before packages change ...")
@@ -979,24 +979,25 @@ def apt_hook(config=None, devices=None):
     if code in (EXIT_OK, EXIT_ALREADY_DONE):
         return 0
     if code == EXIT_STANDBY_STARTED:
-        print("Standby system disk: the standby was started since the last "
-              "copy, so it is left alone and copies are paused. Packages "
-              "change without a clone first.")
+        print("Standby system disk: the NAS started from the standby after "
+              "the last copy, so the plugin does not copy over it, and "
+              "automatic copies are paused. The update continues without a "
+              "copy first.")
         return 0
     if code == EXIT_UNCONFIRMED:
         # Not a failed copy: nothing was written, and the device may not
         # be the standby at all. Never stop apt for it.
         print("\nStandby system disk: NO COPY was made before this update. "
-              "The device connected as\nthe standby was not confirmed as "
-              "this system's standby (see above), so nothing\nwas written to "
-              "it. Packages change without a clone first.\nOpen System > "
-              "Standby system disk > Status to see what to do.",
+              "The plugin could not\nconfirm that the connected device is "
+              "this system's standby (see above), so it\nwrote nothing to "
+              "it. The update continues without a copy.\nTo see what to do, "
+              "open System > Standby system disk > Status.",
               file=sys.stderr)
         return 0
-    print("\nStandby system disk: the clone FAILED (exit status %d), so no "
-          "packages were changed.\nThe standby still holds the previous copy. "
-          "To go ahead anyway, turn off 'Clone before updates' in\nSystem > "
-          "Standby system disk > Settings, or run apt with %s=1." %
+    print("\nStandby system disk: the copy FAILED (exit status %d), so the "
+          "update did not change\nany packages. The standby still holds the "
+          "old copy. To update anyway, turn off\n'Copy before every update' "
+          "in System > Standby system disk > Settings,\nor run apt with %s=1." %
           (code, SKIP_ENV), file=sys.stderr)
     return 1
 
@@ -1016,17 +1017,19 @@ def send_mail(subject, body):
 
 
 UNCONFIRMED_MAIL = (
-    "A scheduled copy (or a copy before an update) found a device with the "
-    "standby's serial number, but it does not hold the key that the last "
-    "Clone now left on the standby. It may be another device that reports "
-    "the same serial number, so nothing was written to it. No automatic "
-    "copy is made until this is sorted out.\n\n"
-    "If you put in a new standby disk: open System > Standby system disk > "
-    "Status, check that the standby shown (model, serial number, size) is "
-    "that disk, then click Clone now.\n\n"
-    "If you did not change the standby: do NOT click Clone now. It writes "
-    "the whole system, with its passwords and keys, to the device. Find out "
-    "what is connected to the NAS first.")
+    "An automatic copy found a device with the standby's serial number, "
+    "but without the key that Copy now put on the standby. This can be a "
+    "different device that shows the same serial number, so the plugin "
+    "wrote nothing to it. The plugin makes no automatic copies until you "
+    "solve this.\n\n"
+    "If you installed a new standby disk:\n"
+    "1. Open System > Standby system disk > Status.\n"
+    "2. Make sure that the standby there (model, serial number, size) is "
+    "the new disk.\n"
+    "3. Click Copy now.\n\n"
+    "If you did not change the standby, do NOT click Copy now. Copy now "
+    "writes the whole system to the device, with all passwords and keys. "
+    "First find out what is connected to the NAS.")
 
 
 def describe_age(seconds):
@@ -1085,14 +1088,12 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
         bid = boot_id()
         if bid and state.get("standby_boot") != bid:
             subject = "%s is running from its STANDBY system disk" % host
-            body = ("The NAS started from the standby copy of its system "
-                    "disk, not from the main system disk.\nEither the main "
-                    "disk failed, or the standby was chosen in the boot "
-                    "menu.\n\nScheduled clones and the clone before updates "
-                    "are paused until it runs from the main disk again.\n"
-                    "If the main disk failed, rebuild the main system on a "
-                    "new, empty disk in System > Standby system disk > "
-                    "Rebuild.")
+            body = ("The NAS started from the standby disk, not from the "
+                    "main disk. The main disk failed, or someone selected "
+                    "the standby in the boot menu.\n\nThe plugin makes no "
+                    "automatic copies until the NAS runs from the main disk "
+                    "again.\nIf the main disk failed, rebuild it on a new, "
+                    "empty disk in System > Standby system disk > Rebuild.")
             if mail(subject, body):
                 state["standby_boot"] = bid
                 state["standby_reminded"] = now
@@ -1101,12 +1102,11 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
             # Nothing protects a NAS that runs from its standby: remind
             # once a day until the main system is rebuilt or repaired.
             subject = "%s is STILL running from its standby system disk" % host
-            body = ("The NAS has been running from the standby copy of its "
-                    "system disk since %s. While it does, there is no "
-                    "standby: if this disk fails too, the NAS does not "
-                    "start.\n\nRebuild the main system on a new, empty disk "
-                    "in System > Standby system disk > Rebuild, then "
-                    "restart." % time.strftime(
+            body = ("The NAS runs from the standby disk since %s. There is "
+                    "no standby now: if this disk also fails, the NAS cannot "
+                    "start.\n\nRebuild the main disk on a new, empty disk "
+                    "in System > Standby system disk > Rebuild. Then restart "
+                    "the NAS." % time.strftime(
                         "%Y-%m-%d %H:%M", time.localtime(
                             int(state.get("standby_since") or now))))
             if mail(subject, body):
@@ -1122,19 +1122,19 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
     if st["paused"] and st["pause_reason"] == "started" and \
             state.get("pause_mailed") != st["paused_since"]:
         subject = "%s: standby copies are PAUSED" % host
-        body = ("The standby was started since the last copy, so the main "
-                "system left it alone instead of copying over it: it may "
-                "hold work done while running from it.\n\nNo automatic "
-                "copies are made until you click Pause / resume copies in System > "
-                "Standby system disk. The next copy then replaces the "
-                "standby.")
+        body = ("The NAS started from the standby after the last copy, so "
+                "the plugin did not copy over the standby. The standby can "
+                "hold work done while the NAS ran from it.\n\nThe plugin "
+                "makes no automatic copies until you click Pause / resume "
+                "copies in System > Standby system disk. The next copy then "
+                "replaces the standby.")
         if mail(subject, body):
             state["pause_mailed"] = st["paused_since"]
             sent.append(subject)
 
     if config["enable"] and st.get("unconfirmed") == "refused":
         if not state.get("unconfirmed_mailed"):
-            subject = "%s: the standby was NOT written: it was not " \
+            subject = "%s: NOTHING was copied: the standby was not " \
                 "recognised" % host
             body = UNCONFIRMED_MAIL
             if mail(subject, body):
@@ -1149,8 +1149,8 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
             finished > int(state.get("failure_mailed") or 0):
         subject = "%s: copying the system disk to the standby FAILED" % host
         body = ("The %s %s run at %s ended with exit status %s:\n\n  %s\n\n"
-                "The standby still holds the copy from %s.\nOpen System > "
-                "Standby system disk for details." % (
+                "The standby still holds the copy from %s.\nFor details, "
+                "open System > Standby system disk." % (
                     last.get("trigger") or "manual", last.get("mode") or
                     "clone", time.strftime("%Y-%m-%d %H:%M",
                                            time.localtime(finished)),
@@ -1163,15 +1163,15 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
     if config["enable"] and st["stale"] and \
             now - int(state.get("stale_mailed") or 0) >= 86400:
         subject = "%s: the standby system disk is out of date" % host
-        body = ("The standby was last known to be up to date %s; the "
-                "limit is %d days.\nOpen System > Standby system disk to "
-                "see why, or click Clone now." % (
+        body = ("Last good copy: %s. The limit is %d days.\n"
+                "To see why, open System > Standby system disk. Or click "
+                "Copy now there." % (
                     describe_age(st["age"]), config["staledays"]))
         if st.get("pending"):
-            body += ("\n\nThe system has kept changing (last on %s: %s), so "
-                     "the changes have not settled for %d days and are not "
-                     "copied yet. If the system works as it should, click "
-                     "Clone now to copy it." % (
+            body += ("\n\nThe system continues to change (last change on "
+                     "%s: %s). So it was not unchanged for %d days, and the "
+                     "plugin has not copied the changes yet. If the system "
+                     "works correctly, click Copy now to copy it." % (
                          time.strftime("%Y-%m-%d %H:%M", time.localtime(
                              st["pending"]["since"])),
                          ", ".join(st["pending"]["areas"]) or "-",
