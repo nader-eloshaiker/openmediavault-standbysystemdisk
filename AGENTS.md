@@ -19,7 +19,7 @@ workbench) configures it.
    a new standby needs its serial typed. Never loosen a rule in
    `classify()` without a test showing why it is safe.
 4. **Nothing automatic runs from the standby.** Booted from the standby:
-   no scheduled clone, no clone before apt, no Clone now. apt must never be
+   no scheduled clone, no clone before apt, no Copy now. apt must never be
    blocked there.
 5. **The engine contract is one file.** os-clone's paths, command line,
    settings, labels, status fields and exit statuses live in

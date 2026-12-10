@@ -42,7 +42,7 @@ those becomes a rebuild-from-scratch weekend.
 - **Your data is never touched.** Only the disk OMV runs from is copied.
   Data disks, RAID and ZFS members are never offered as the copy's disk,
   and choosing one means typing its serial number.
-- **Point and click.** A Settings page, a Status page with **Clone now**
+- **Point and click.** A Settings page, a Status page with **Copy now**
   and **Check**, a Disks page that explains why each disk can or cannot
   hold the copy, and a dashboard widget.
 
@@ -74,7 +74,7 @@ holds the system from just before the update. If it hasn't settled, the
 update goes ahead without a copy, and the spare keeps the last settled
 system, which is also from before the update.
 
-When you *know* the system is good, **Clone now** copies straight away.
+When you *know* the system is good, **Copy now** copies straight away.
 And if the system keeps changing for so long that the copy gets old, the
 Status page and a mail tell you so, and suggest exactly that.
 
@@ -91,7 +91,7 @@ and choosing a new one means typing its serial number to confirm.
 
 A serial number is easy to fake, though: a USB gadget can report any
 number it likes. So the first copy to a new standby is always yours to
-start, with **Clone now**. It leaves a secret key on the standby, and the
+start, with **Copy now**. It leaves a secret key on the standby, and the
 nightly copies and the copies before updates write only to a disk that
 holds it. If your standby dies and something else turns up with its
 serial number, it gets nothing, and the Status page tells you.
@@ -208,7 +208,7 @@ again:
   the lock that guards it, and nothing on a mounted copy can run with
   extra rights;
 - scheduled copies only write to a standby that holds a secret key left
-  by the last *Clone now*, so a USB device pretending to have the
+  by the last *Copy now*, so a USB device pretending to have the
   standby's serial number gets nothing;
 - it needs rsync 3.5.0 or newer, which fixes a race that could let a
   user get a copy of a protected file;

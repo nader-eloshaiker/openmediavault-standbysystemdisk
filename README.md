@@ -74,19 +74,19 @@ Until the plugin is in omv-extras, install the package from GitHub:
 
 **System › Standby system disk**
 
-- **Settings**: tick *Keep a standby copy*, choose the disk (model,
-  serial number and size are shown), type its serial number to confirm,
-  pick when copies are made, Save and Apply. With the USB stick layout,
-  choose and confirm the standby stick the same way. Then click **Clone
-  now** on the Status page: the first copy to a new standby is always
+- **Settings**: tick *Keep a copy of the main disk on a standby disk*,
+  select the disk (model, serial number and size are shown), type its
+  serial number, select when copies are made, Save and Apply. With the
+  USB stick layout, select the standby stick the same way. Then click
+  **Copy now** on the Status page: the first copy to a new standby is always
   made by hand (see *The first copy is made by hand*).
-- **Copy changes**: *Once they have settled* (the default) copies a
-  change only after the system has stayed the same for *Settled means
-  unchanged for* (default 2 days), so a change that breaks something is
+- **Copy changes**: *Only when the system is unchanged* (the default)
+  copies a change only after the system has stayed the same for *The
+  system must be unchanged for* (default 2 days), so a change that breaks something is
   not copied before you notice. See below. *Every time* copies at every
   scheduled time and before every update.
 - **Status**: how old the copy is, how the last run went, which disk the
-  NAS is running from. **Clone now** makes a copy straight away; **Check**
+  NAS is running from. **Copy now** makes a copy straight away; **Check**
   checks the copy without changing it.
 - **Disks**: every disk, and why it can or cannot hold the copy.
 
@@ -107,7 +107,7 @@ Each new change starts the count again. Logs and caches do not count.
 - A change that breaks something is not copied before you notice: the
   standby still holds the system from before it.
 - The Status page shows what changed and when it will be copied.
-- **Clone now** copies at once, when you know the system works.
+- **Copy now** copies at once, when you know the system works.
 - If the system keeps changing, the standby gets older; after the time
   set in *Warn when the last good copy is older than*, the Status page
   (and a mail) says so.
@@ -135,7 +135,7 @@ After an update the packages have changed, so the update itself must
 settle before it is copied: if it causes a problem that only shows
 later, the standby still holds the system from before it. (With *Every
 time*, *Keep the copy from before an update for* does this instead.)
-**Clone now** always copies.
+**Copy now** always copies.
 
 ## The first copy is made by hand
 
@@ -143,18 +143,18 @@ The standby is recognised by its serial number, but a USB device can
 report any serial number. So that a device put in place of a missing
 standby never gets a copy of the whole system (with its passwords and
 keys) without you, automatic copies (scheduled, and before updates)
-write only to a standby that **Clone now** has copied to. Each Clone now
+write only to a standby that **Copy now** has copied to. Each Copy now
 leaves a new secret key on the standby, and automatic copies check it
 before they write anything.
 
-- After you choose a new standby, click **Clone now** once. Until then
+- After you choose a new standby, click **Copy now** once. Until then
   no automatic copy is made, and the Status page says so.
-- After the update that brought this check, click **Clone now** once
+- After the update that brought this check, click **Copy now** once
   too, for the same reason.
 - If an automatic copy finds a device with the standby's serial number
   but without the key, it writes nothing, updates go ahead without a
   copy, and the Status page (and, with notifications on, a mail) says
-  so. If you did not change the standby, **do not** click Clone now: it
+  so. If you did not change the standby, **do not** click Copy now: it
   writes the whole system to that device. Find out what is connected
   first.
 

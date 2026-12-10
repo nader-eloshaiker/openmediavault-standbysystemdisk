@@ -39,7 +39,7 @@ that writes a disk or reboots the VM.
    refused. Add a third disk with an ext4 file system: it is refused as
    holding data. Choose the second disk: the serial confirmation appears;
    a wrong serial is refused; the right one saves. Apply.
-2. **Clone now.** Before it, Status says *Waiting for Clone now* and
+2. **Copy now.** Before it, Status says *Waiting for Copy now* and
    `systemctl start standbysystemdisk-clone.service` writes nothing
    (exit 11). The dialog shows os-clone's output; Status turns *Up to
    date*; the dashboard tile is green. `--check` passes; the standby holds
@@ -48,11 +48,11 @@ that writes a disk or reboots the VM.
    **Not the standby.** Mount the standby, change one digit of its key,
    unmount: the scheduled run writes nothing (exit 11), Status says *NOT
    COPIED: the standby was not recognised*, one mail comes, and `apt-get
-   install --reinstall nano` goes ahead with *NO COPY was made*. Clone now
+   install --reinstall nano` goes ahead with *NO COPY was made*. Copy now
    puts it right.
 3. **Boot the standby** from the firmware boot menu (*OMV standby*):
    - the login banner says `STANDBY CLONE from <date>`;
-   - the Status page warns at the top; Clone now is disabled;
+   - the Status page warns at the top; Copy now is disabled;
    - `/proc/cmdline` has `os_clone=standby`, and `efibootmgr` shows
      `BootCurrent` = the *OMV standby* entry;
    - `systemctl start standbysystemdisk-clone.service` is skipped by its
@@ -61,10 +61,10 @@ that writes a disk or reboots the VM.
    - one mail arrives (with notifications on);
    - after 2 minutes, `/var/lib/os-clone/standby-started` exists.
 
-   Start from the main disk again. The next copy (Clone now is disabled,
+   Start from the main disk again. The next copy (Copy now is disabled,
    so `systemctl start standbysystemdisk-clone.service`) leaves the
    standby alone: Status says *Paused* with the reason, one mail arrives,
-   `apt-get install --reinstall nano` goes ahead without a copy. **Pause / resume copies**, then **Clone now** replaces the standby.
+   `apt-get install --reinstall nano` goes ahead without a copy. **Pause / resume copies**, then **Copy now** replaces the standby.
 4. **Dead main disk.** Detach the first disk; the VM starts from the
    standby by itself.
 5. **Rebuild.** (Passed in a VM on 2026-12-06, one-disk layout: a
@@ -75,7 +75,7 @@ that writes a disk or reboots the VM.
    `efibootmgr` shows *OMV main* first. Restart: the VM runs from the new
    disk, without the `STANDBY CLONE` banner or `os_clone=standby`; Status
    says *Paused* (the standby was started); **Pause / resume copies**,
-   then **Clone now** refreshes the standby.
+   then **Copy now** refreshes the standby.
 
    **Passed on the reference NAS on 2026-12-07, USB stick layout.** Clone
    now; `efibootmgr -n` the *OMV standby* entry and restart; check
@@ -88,9 +88,9 @@ that writes a disk or reboots the VM.
    <stick serial>`: 16.5 GiB in a few minutes, boot entry *OMV main*
    first. Restart: the NAS runs from the new disk and stick. Status first
    said *Out of date*, not *Paused* (fixed since: `--reverse` now leaves
-   a rebuilt mark, and Status says *Paused* at once); Clone now stopped
+   a rebuilt mark, and Status says *Paused* at once); Copy now stopped
    with exit 10 and paused copies; **Pause / resume
-   copies**, then **Clone now** copies 0.1 GiB, and Check passes. The
+   copies**, then **Copy now** copies 0.1 GiB, and Check passes. The
    old firmware entry for the stick no longer matches it (the new stick
    has a new disk ID); remove it by hand with `efibootmgr -b XXXX -B`.
    **From the web UI** (not yet run on hardware): on the standby, the
@@ -107,13 +107,13 @@ that writes a disk or reboots the VM.
    goes ahead.
 7. **Stale.** Set the limit to 1 day, turn the schedule off, move the
    clock forward: Status says *Out of date*, one mail a day.
-   **Settled.** With *Copy changes: Once they have settled* (1 day),
+   **Settled.** With *Copy changes: Only when the system is unchanged* (1 day),
    change a setting in OMV and Apply. Within an hour the Status page
-   shows *Waiting to settle* with `/etc`. `systemctl start
+   shows *Changes not copied yet* with `/etc`. `systemctl start
    standbysystemdisk-clone.service` ends with *changes are copied once
    the system has stayed the same* (exit 7); so does `apt-get install
    --reinstall nano`, which goes ahead. A day later the scheduled run
-   copies, and *Waiting to settle* goes away. Right after a copy, a run
+   copies, and *Changes not copied yet* goes away. Right after a copy, a run
    ends with *nothing that makes up the system has changed* (exit 7).
    **Hold.** After a copy made by the apt hook, `systemctl start
    standbysystemdisk-clone.service` ends with *kept the copy made before
@@ -138,7 +138,7 @@ that owns the qnap plugin before a reboot.
    if Proxmox's wrapper is there, it must pass through to the real one.
 3. Wipe the old partitions off the second M.2 (owner's OK), so it is
    offered.
-4. Choose and confirm both, enable, Apply, **Clone now** (owner's OK:
+4. Choose and confirm both, enable, Apply, **Copy now** (owner's OK:
    writes stick B, the second M.2 and one boot entry). Then **Check**, and
    `efibootmgr -v`: *OMV standby* right after the main entry.
 5. Start from *OMV standby* (owner's OK, reboot): the checks of step 3

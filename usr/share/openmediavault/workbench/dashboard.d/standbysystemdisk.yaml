@@ -8,7 +8,7 @@ data:
     role:
       - admin
   title: _("Standby system disk")
-  description: _("Shows how old the standby copy of the system disk is, and which disk the NAS is running from.")
+  description: _("Shows how old the standby copy is, and which disk the NAS runs from.")
   grid:
     item:
       content: '{{ label }}<br>{{ value }}'

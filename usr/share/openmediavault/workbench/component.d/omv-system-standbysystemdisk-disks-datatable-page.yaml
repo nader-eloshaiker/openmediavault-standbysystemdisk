@@ -8,7 +8,7 @@ data:
       - type: info
         dismissible: true
         stateId: 2b7e9c41-8d3a-4f05-b6e2-9c1d4a7f3e58
-        text: _("Every disk in the NAS, and whether it can hold the standby copy. Only an empty disk or one with an earlier standby copy can; disks with data, RAID or pool members and file systems OpenMediaVault uses are never offered.")
+        text: _("All disks in the NAS, and if they can hold the standby copy. Only an empty disk or a disk with an old standby copy can hold it. The plugin never offers disks with data, RAID or pool members, or file systems that OpenMediaVault uses.")
     autoReload: false
     hasSearchField: false
     limit: 0

@@ -21,9 +21,10 @@ nightly and before every apt run covers both failures:
 A copy made by the clock trusts that the system is good at that moment,
 and the likely trouble is a change that breaks something during the
 day: it would reach the standby that night, and few people pause copies
-before a change they think is safe. So by default (*Copy changes: Once
-they have settled*) a change is copied only after the system has stayed
-the same for a few days (*Settled means unchanged for*, default 2). Any
+before a change they think is safe. So by default (*Copy changes: Only when
+the system is unchanged*) a change is copied only after the system has
+stayed the same for a few days (*The system must be unchanged for*,
+default 2). Any
 new change restarts the count, so a bad change cannot ride along with an
 earlier good one. The same rule holds before an update: if the system
 has not settled, the update goes ahead without a copy, and the standby
@@ -40,7 +41,7 @@ standby is always copied again.
 
 There is no "copy anyway after N days": that would copy whatever the
 system is on that day, the case this guards against. If the system keeps
-changing, the out-of-date warning says so and suggests **Clone now**:
+changing, the out-of-date warning says so and suggests **Copy now**:
 the admin, not a timer, says the system works. *Every time* keeps the
 old behaviour, for a system disk that also holds app data that should
 reach the standby every night.
@@ -133,13 +134,13 @@ whole system to it: `/etc/shadow`, SSH host keys, the OMV settings.
 
 So the admin's click is the proof, and the standby carries a key:
 
-- Every good **Clone now** leaves a new random key on the standby (and
+- Every good **Copy now** leaves a new random key on the standby (and
   its stick). The main system keeps only the key's SHA-256.
 - Scheduled and pre-update copies write only to a standby that holds that
   key. They never prepare an empty device. Anything else stops with
   os-clone exit 11, before a disk is written.
 - **Strict, on purpose.** The first copy to a new standby, and the first
-  copy after the update that brought the key, must be Clone now. A
+  copy after the update that brought the key, must be Copy now. A
   one-time "trust what is there" step was turned down: it would reopen the
   gap for exactly the case of a standby that is missing at the update.
   A recorded partition-table id was turned down too: any local user can
@@ -148,7 +149,7 @@ So the admin's click is the proof, and the standby carries a key:
   Nothing was written and the device may not be the standby at all, so
   stopping apt would only let a stranger's device block updates.
 - The Status page says why no copy is made and what to do; the watcher
-  mails once. The text warns that Clone now writes the whole system to
+  mails once. The text warns that Copy now writes the whole system to
   the device, so the admin checks model, serial number and size first,
   and does not click it for a standby they did not change.
 - A dry run reads no disk, so it cannot check the key; it stops only on
@@ -187,7 +188,7 @@ timers. So when the NAS starts from it:
   `ExecCondition` that refuses, and `run --trigger=timer` refuses again.
 - **The apt hook lets apt go ahead without a clone**, so repairs are
   never blocked while running from the copy.
-- **Clone now is disabled**, and the RPC refuses it.
+- **Copy now is disabled**, and the RPC refuses it.
 - The **Status page** shows a warning at the top, and the dashboard shows
   *Running from: STANDBY disk* in red.
 - The watcher **mails once per boot**, and leaves the mark

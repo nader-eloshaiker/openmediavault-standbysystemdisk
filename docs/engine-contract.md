@@ -35,7 +35,7 @@ tests on a VM.
 
 | Plugin runs | Meaning |
 |-|-|
-| `os-clone --trigger manual` | Clone now, started from the web UI |
+| `os-clone --trigger manual` | Copy now, started from the web UI |
 | `os-clone --trigger timer` | Scheduled clone (`standbysystemdisk-clone.timer`); writes only to a standby that holds its key (exit 11) |
 | `os-clone --trigger apt` | Clone before dpkg changes packages (apt hook); writes only to a standby that holds its key (exit 11) |
 | `os-clone --check` | Check the standby without writing to it; a missing digest or key is a problem (exit 8) |
@@ -70,7 +70,7 @@ the digest of the running standby's key, so it trusts the standby it was
 rebuilt from; neither key file is copied to it.
 
 Output goes to stdout and stderr as plain lines. The web UI shows them
-live in the Clone now and Check dialogs, and apt shows them in its log.
+live in the Copy now and Check dialogs, and apt shows them in its log.
 
 ## Settings file
 
@@ -171,7 +171,7 @@ limit set on the Settings page. With `settled`, it shows the waiting
 changes from `changes.json`. It mails a failure when
 `result` is `failed` and `finished` is newer than the last failure it
 mailed. When the last run exited 11, or when the digest is missing, it
-shows that automatic copies wait for Clone now; it mails once when a
+shows that automatic copies wait for Copy now; it mails once when a
 scheduled or pre-update run exited 11 with the digest present.
 
 ## Exit statuses
@@ -194,7 +194,7 @@ scheduled or pre-update run exited 11 with the digest present.
 ## The lock
 
 os-clone holds an exclusive `flock` on `/run/os-clone-lock/lock` for the
-whole run. The plugin shows "Copying now" and disables Clone now and Check while
+whole run. The plugin shows "Copying now" and disables Copy now and Check while
 the lock is held. It tests the lock with a non-blocking shared `flock`,
 which never waits.
 

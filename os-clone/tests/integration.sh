@@ -117,7 +117,7 @@ say "Dry run"
 expect 0 --dry-run
 [ -z "$(lsblk -no FSTYPE "$SBROOT" | tr -d ' \n')" ] || fail "dry run wrote"
 
-say "Before Clone now, automatic copies write nothing"
+say "Before Copy now, automatic copies write nothing"
 expect 11 --dry-run --trigger timer
 expect 11 --trigger timer
 expect 11 --trigger apt
@@ -168,7 +168,7 @@ umount /m/var/log
 python3 -c 'import json,sys; s=json.load(open("/m/var/lib/os-clone/status.json")); print(s); assert s["result"]=="ok" and s["last_clone"]' \
     || fail "status"
 
-say "Clone now leaves the standby's key; the main system keeps its digest"
+say "Copy now leaves the standby's key; the main system keeps its digest"
 KEYFILE=/var/lib/os-clone/standby-key
 DIGEST=/m/var/lib/os-clone/standby-key.sha256
 mkdir -p /c
@@ -277,13 +277,13 @@ mount -o ro "$(blkid -L omv-standby)" /c
 test ! -e /c/root/not-for-a-stranger || fail "the standby was not written"
 umount /c
 
-say "Without the digest, only Clone now writes"
+say "Without the digest, only Copy now writes"
 rm $DIGEST
 expect 11 --trigger timer
 expect 0 --trigger manual
 expect 0 --trigger timer
 mount -o ro "$(blkid -L omv-standby)" /c
-[ "$(cat /c$KEYFILE)" != "$KEY" ] || fail "Clone now did not make a new key"
+[ "$(cat /c$KEYFILE)" != "$KEY" ] || fail "Copy now did not make a new key"
 umount /c
 
 say "Settled copies: a change is copied once the system stays the same"
@@ -320,7 +320,7 @@ expect 0 --trigger timer            # settled: copied
 [ "$(stamp)" != "$before" ] || fail "the settled change was not copied"
 test ! -e /m/var/lib/os-clone/changes.json || fail "changes.json kept after the copy"
 echo three > /m/etc/os-clone-test.conf
-expect 0 --trigger manual           # Clone now copies at once
+expect 0 --trigger manual           # Copy now copies at once
 rm /m/var/lib/os-clone/fingerprint
 expect 0 --trigger timer            # no fingerprint: copy
 rm /m/etc/os-clone-test.conf

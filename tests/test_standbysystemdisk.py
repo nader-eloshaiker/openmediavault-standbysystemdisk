@@ -90,7 +90,7 @@ class Temp(unittest.TestCase):
                      "ENGINE_STARTED", "ENGINE_STAMP", "ENGINE_CHANGES",
                      "ENGINE_REBUILT", "BOOT_STATE", "ENGINE_KEY_DIGEST"):
             self.patch(name, os.path.join(self.tmp, name.lower()))
-        # A standby that Clone now has confirmed (engine contract).
+        # A standby that Copy now has confirmed (engine contract).
         with open(ssd.ENGINE_KEY_DIGEST, "w") as f:
             f.write("0" * 64 + "\n")
         self.patch("EFI_DIR", self.tmp)  # exists: UEFI
@@ -409,7 +409,7 @@ class TestStatus(Temp):
 
     def test_unconfirmed_until_clone_now(self):
         # A new standby, or the update that brought the standby's key:
-        # automatic copies write nothing until Clone now.
+        # automatic copies write nothing until Copy now.
         self.fake_engine()
         os.remove(ssd.ENGINE_KEY_DIGEST)
         self.put_status(result="ok", last_clone=self.NOW - 60)
@@ -710,7 +710,7 @@ class TestWatch(Temp):
                                             "areas": ["/etc"]})
         ssd.watch(self.NOW, lambda subj, body: bodies.append(body) or True,
                   self.devices, config())
-        self.assertTrue(any("have not settled" in b and "Clone now" in b
+        self.assertTrue(any("has not copied the changes yet" in b and "Copy now" in b
                             for b in bodies), bodies)
 
     def test_failure_mailed_once(self):
@@ -729,9 +729,9 @@ class TestWatch(Temp):
                         trigger="timer", finished=self.NOW - 60,
                         last_clone=self.NOW - 3600)
         self.assertEqual(len(self.watch()), 1)
-        self.assertIn("NOT written", self.mails[0])
+        self.assertIn("NOTHING was copied", self.mails[0])
         self.assertEqual(self.watch(self.NOW + 86400), [])
-        # A good Clone now ends it; the next refusal is a new event.
+        # A good Copy now ends it; the next refusal is a new event.
         self.put_status(result="ok", exit=0, finished=self.NOW + 90000,
                         last_clone=self.NOW + 90000)
         self.assertEqual(self.watch(self.NOW + 90060), [])
