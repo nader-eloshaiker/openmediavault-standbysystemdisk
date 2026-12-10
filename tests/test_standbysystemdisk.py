@@ -1335,8 +1335,8 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("deb-systemd-helper disable", prerm)
         # A running clone is left to finish.
         self.assertNotIn("standbysystemdisk-clone.service", prerm)
-        self.assertTrue(os.access(os.path.join(ROOT, "debian", "prerm"),
-                                  os.X_OK))
+        # No check of the file mode: the omv-extras fork keeps maintainer
+        # scripts 0644, and dh_fixperms makes them 0755 in the package.
 
     def test_yaml_parses(self):
         try:
