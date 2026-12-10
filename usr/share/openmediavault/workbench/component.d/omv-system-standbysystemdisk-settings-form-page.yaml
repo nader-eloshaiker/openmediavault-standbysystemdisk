@@ -14,11 +14,11 @@ data:
       - type: info
         dismissible: true
         stateId: 6d1f3a8e-52c4-4b7e-9e0d-1a7c4f2b8e63
-        text: _("A second disk keeps a copy of the system disk that can start the NAS. If the system disk dies, the NAS starts from the copy by itself. If an update breaks something, choose <b>OMV standby</b> in the boot menu to start the copy from before the update. Your data disks are never copied or touched.")
+        text: _("This plugin keeps a copy of the main disk on a second disk, the standby disk. The main disk is the disk that OpenMediaVault starts from. If the main disk fails, the NAS starts from the standby disk automatically. If an update causes a problem, select <b>OMV standby</b> in the boot menu. The NAS then starts the copy from before the update. The plugin never copies or changes your data disks.")
     fields:
       - type: checkbox
         name: enable
-        label: _("Keep a standby copy of the system disk")
+        label: _("Keep a copy of the main disk on a standby disk")
         value: false
       - type: hidden
         name: currentserial
@@ -35,8 +35,8 @@ data:
       - type: select
         name: standbyserial
         label: _("Standby disk")
-        placeholder: _("Choose a disk ...")
-        hint: _("Holds the copy of the system. Only empty disks and disks with an earlier standby copy are listed. The Disks tab shows why other disks are not.")
+        placeholder: _("Select a disk ...")
+        hint: _("The disk that holds the copy. The list shows only empty disks and disks with an old standby copy. The Disks tab shows why a disk is not in the list.")
         value: ""
         valueField: serial
         textField: description
@@ -51,8 +51,8 @@ data:
                 prop: selectable
       - type: textInput
         name: confirmserial
-        label: _("Type the serial number of this disk to confirm")
-        hint: _("Everything on the chosen disk is erased at the first copy. Type its serial number exactly as shown above.")
+        label: _("Type the serial number of this disk")
+        hint: _("The first copy erases all data on this disk. Type the serial number exactly as it shows above.")
         value: ""
         autocomplete: "off"
         modifiers:
@@ -72,8 +72,8 @@ data:
       - type: select
         name: standbybootserial
         label: _("Standby boot stick")
-        placeholder: _("Choose a stick or disk ...")
-        hint: _("This NAS starts from a separate stick (the EFI system partition and /boot are not on the system disk), so the standby needs one too. Only empty devices and earlier standby boot sticks are listed.")
+        placeholder: _("Select a stick or disk ...")
+        hint: _("This NAS starts from a separate boot stick, not from the main disk. So the standby needs its own boot stick too. The list shows only empty devices and old standby boot sticks.")
         value: ""
         valueField: serial
         textField: description
@@ -94,8 +94,8 @@ data:
                 prop: split
       - type: textInput
         name: confirmbootserial
-        label: _("Type the serial number of this stick to confirm")
-        hint: _("Everything on the chosen stick is erased at the first copy. Type its serial number exactly as shown above.")
+        label: _("Type the serial number of this stick")
+        hint: _("The first copy erases all data on this stick. Type the serial number exactly as it shows above.")
         value: ""
         autocomplete: "off"
         modifiers:
@@ -120,11 +120,11 @@ data:
           data:
             - ["daily", _("Every day")]
             - ["weekly", _("Every Sunday")]
-            - ["off", _("No, only before updates and by hand")]
+            - ["off", _("No, only before updates and with Copy now")]
       - type: select
         name: hour
         label: _("At")
-        hint: _("Local time, by the system's clock (System > Date & Time).")
+        hint: _("The local time of the NAS (System › Date & Time).")
         value: 3
         store:
           data:
@@ -163,16 +163,16 @@ data:
         name: copywhen
         label: _("Copy changes")
         value: settled
-        hint: _("Once settled copies a change (packages, settings, boot files, files in /opt, /home, /root, /srv or /usr/local) only after the system has stayed the same for the time below, at the scheduled time or before an update. A change that breaks something is then not copied before you notice. Logs and caches do not count. Clone now copies at once. Every time copies at every scheduled time and before every update.")
+        hint: _("When to copy a change to the standby. A change is a new or updated package, a new setting, or a changed file in /boot, /opt, /home, /root, /srv or /usr/local. Logs and caches are not changes. With the recommended option, the plugin copies a change only when the system has not changed for the time below. If a change causes a problem, you can find it before the plugin copies it. With Every time, each automatic copy copies all changes. Copy now always copies at once.")
         store:
           data:
-            - ["settled", _("Once they have settled (recommended)")]
+            - ["settled", _("Only when the system is unchanged (recommended)")]
             - ["always", _("Every time")]
       - type: select
         name: settledays
-        label: _("Settled means unchanged for")
+        label: _("The system must be unchanged for")
         value: 2
-        hint: _("Each new change starts the count again. Until then the standby keeps the last settled system, which also stays the system from before an update.")
+        hint: _("Each new change starts this time again. Until the time ends, the standby keeps the last copy. That copy is also from before any update.")
         store:
           data:
             - [1, _("1 day")]
@@ -192,12 +192,12 @@ data:
         name: aptclone
         label: _("Copy before every update")
         value: true
-        hint: _("Before packages are installed or updated, the standby is brought up to date first, so it holds the system as it was before the update. With changes copied once settled, an unsettled change is not copied then, and the standby keeps the last settled system, which is from before the update too. If a copy is made and fails, the update does not go ahead; turn this off to update anyway.")
+        hint: _("Before an update installs packages, the plugin copies the system to the standby. The standby then holds the system from before the update. If a change still waits for its time (see above), the plugin does not copy. The standby then keeps its last copy, which is also from before the update. If the copy fails, the update stops. To update anyway, turn this off.")
       - type: select
         name: holddays
         label: _("Keep the copy from before an update for")
         value: 2
-        hint: _("Automatic copies are skipped for this long after a copy made before an update, so that if the update causes a problem that shows later, the standby still holds the system from before it. Copy now always runs.")
+        hint: _("After a copy before an update, the plugin makes no automatic copies for this time. If the update causes a problem that you find later, the standby still holds the system from before the update. Copy now always copies.")
         store:
           data:
             - [0, _("No, the next automatic copy replaces it")]
@@ -223,7 +223,7 @@ data:
         name: staledays
         label: _("Warn when the last good copy is older than")
         value: 7
-        hint: _("Shown on this page and the dashboard, and mailed when notifications are on (System › Notification › Events).")
+        hint: _("The warning shows on the Status page and on the dashboard. You also get an email if notifications are on (System › Notification › Events).")
         store:
           data:
             - [1, _("1 day")]
@@ -238,13 +238,13 @@ data:
         name: bootentry
         label: _("Add a boot entry for the standby")
         value: true
-        hint: _("The first copy adds the entry OMV standby to the firmware's boot order, right after the main system, so the NAS starts the standby by itself when the main system's boot disk is missing. It is written once to the motherboard's firmware settings, not to a disk; the Status page shows the boot order. Turn this off to set the boot order yourself in the firmware setup. An entry that was already added stays until you remove it there.")
+        hint: _("The first copy adds the entry OMV standby to the BIOS boot order, after the main disk. If the main disk is missing, the BIOS then starts the standby automatically. The entry is in the BIOS settings, not on a disk. The Status page shows the boot order. Turn this off if you set the boot order yourself, or if a boot manager such as rEFInd starts the NAS. This does not remove an entry that is already there. Remove it in the BIOS setup.")
       - type: textarea
         name: excludes
         label: _("Folders not to copy")
         value: ""
         rows: 4
-        hint: _("Optional. One full folder path per line, for large folders on the system disk that the standby does not need, such as caches. Data disks are never copied, so they need no entry here.")
+        hint: _("Optional. Type one full folder path on each line, for example /var/cache/example. Use this for large folders on the main disk that the standby does not need. The plugin never copies data disks, so do not add them here.")
     buttons:
       - template: submit
       - template: cancel

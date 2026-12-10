@@ -43,7 +43,7 @@ data:
         name: haspending
       - type: textarea
         name: pendingtext
-        label: _("Waiting to settle")
+        label: _("Changes not copied yet")
         readonly: true
         rows: 2
         modifiers:
@@ -56,8 +56,8 @@ data:
         name: hasbootorder
       - type: textarea
         name: bootordertext
-        label: _("Firmware boot order")
-        hint: _("The order in which the firmware tries to start the NAS. If the first entry cannot start, it tries the next.")
+        label: _("BIOS boot order")
+        hint: _("The BIOS tries these entries in this order to start the NAS. If an entry cannot start, the BIOS tries the next one.")
         readonly: true
         rows: 4
         modifiers:
@@ -103,11 +103,11 @@ data:
                 prop: split
       - type: textInput
         name: scheduletext
-        label: _("Copies are made")
+        label: _("Automatic copies")
         readonly: true
       - type: textInput
         name: nextrun
-        label: _("Next scheduled copy")
+        label: _("Next automatic copy")
         readonly: true
       # Buttons are enabled from form values only, so these must be fields.
       - type: hidden
@@ -123,7 +123,7 @@ data:
         name: canrepairboot
         value: false
     buttons:
-      - text: _("Clone now")
+      - text: _("Copy now")
         class: omv-background-color-pair-primary
         enabledConstraint:
           operator: truthy
@@ -131,7 +131,7 @@ data:
             prop: canclone
         confirmationDialogConfig:
           template: confirmation
-          message: _("Copy the running system onto the standby disk now? The standby's previous copy is replaced. This takes a few minutes; the NAS keeps working meanwhile.")
+          message: _("Copy the running system to the standby disk now? This replaces the old copy on the standby disk. It takes a few minutes. You can use the NAS while it copies.")
         execute:
           type: taskDialog
           taskDialog:
@@ -150,7 +150,7 @@ data:
             prop: cantoggle
         confirmationDialogConfig:
           template: confirmation
-          message: _("Pause copies if they run, or resume them if they are paused? While paused there is no nightly copy and no copy before updates. After a resume, the next copy replaces what is on the standby, including anything done while the NAS ran from it.")
+          message: _("Pause the automatic copies, or resume them if they are paused? While copies are paused, the NAS makes no scheduled copies and no copies before updates. When you resume, the next copy replaces all data on the standby. This includes work done while the NAS ran from the standby.")
         execute:
           type: request
           request:
@@ -179,12 +179,12 @@ data:
             prop: canrepairboot
         confirmationDialogConfig:
           template: confirmation
-          message: _("Change the firmware boot order so that it tries the main system first, then the standby? Only the order of the entries changes, unless the main system's entry is missing; then it is created again. Nothing on the disks changes.")
+          message: _("Put the main disk first and the standby second in the BIOS boot order? This changes only the order of the entries. If the entry for the main disk is missing, the plugin makes it again. No data on the disks changes.")
         execute:
           type: taskDialog
           taskDialog:
             config:
-              title: _("Repairing the firmware boot order ...")
+              title: _("Repairing the BIOS boot order ...")
               startOnInit: true
               request:
                 service: StandbySystemDisk
