@@ -283,6 +283,22 @@ class TestIdentity(unittest.TestCase):
                          "resume=UUID=sb-swap")
         self.assertEqual(oc.resume_option({"swap": None}), "noresume")
 
+    def test_marker_reaches_the_recovery_entry(self):
+        # Debian's GRUB adds GRUB_CMDLINE_LINUX_DEFAULT to the normal
+        # entry only; GRUB_CMDLINE_LINUX goes to the recovery entry too.
+        with tempfile.TemporaryDirectory() as t:
+            old, oc.TARGET = oc.TARGET, t
+            old_point, oc.point_at = oc.point_at, lambda *a: None
+            try:
+                oc.fix_copy(self.m, self.sb, self.n, 0)
+                with open(t + oc.GRUB_CFG) as f:
+                    cfg = f.read()
+            finally:
+                oc.TARGET, oc.point_at = old, old_point
+        self.assertIn('GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX %s '
+                      'resume=UUID=sb-swap-uuid"' % oc.MARKER, cfg)
+        self.assertNotIn("GRUB_CMDLINE_LINUX_DEFAULT", cfg)
+
     def test_verify_copy(self):
         with tempfile.TemporaryDirectory() as t:
             old = oc.TARGET

@@ -1319,7 +1319,9 @@ def fix_copy(main, standby, nodes, when):
     write_file(t + GRUB_CFG,
                "# Written by os-clone on the standby copy only.\n"
                "GRUB_DISTRIBUTOR=\"OMV standby\"\n"
-               "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT %s %s\"\n"
+               # _LINUX, not _LINUX_DEFAULT: Debian leaves _DEFAULT out of
+               # the recovery entry, which would then lack both.
+               "GRUB_CMDLINE_LINUX=\"$GRUB_CMDLINE_LINUX %s %s\"\n"
                % (MARKER, resume_option(standby)))
 
 

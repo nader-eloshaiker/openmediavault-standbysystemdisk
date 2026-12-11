@@ -227,6 +227,8 @@ grep -q "root=UUID=$(blkid -s UUID -o value "$(blkid -L omv-standby)")" /c/boot/
 grep -q "search .*$SBBOOT_UUID" /c/boot/grub/grub.cfg \
     || fail "grub.cfg does not search the standby /boot"
 grep -q 'os_clone=standby' /c/boot/grub/grub.cfg || fail "no marker"
+! grep -E '^[[:space:]]*linux[[:space:]]' /c/boot/grub/grub.cfg | grep -vq 'os_clone=standby' \
+    || fail "a boot entry (recovery?) lacks the marker"
 grep -Eq "resume=UUID=$(blkid -s UUID -o value "$(blkid -L standby-swap)" 2>/dev/null)|noresume" /c/boot/grub/grub.cfg \
     || fail "grub.cfg does not set the standby's own resume swap"
 grep -q 'OMV standby' /c/boot/grub/grub.cfg || fail "no menu name"
