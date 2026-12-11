@@ -99,6 +99,8 @@ chroot /m grub-install --target=x86_64-efi --efi-directory=/boot/efi \
 chroot /m update-grub 2>&1 | tail -2
 
 install -m 755 /src/usr/sbin/os-clone /m/usr/local/sbin/os-clone
+mkdir -p /m/usr/share/os-clone
+printf 'PNG test badge' > /m/usr/share/os-clone/standby-badge.png
 mkdir -p /m/etc/os-clone
 {
     [ "$LAYOUT" = single ] || echo 'STANDBY_BOOT_SERIAL="STICK-B"'
@@ -232,6 +234,9 @@ grep -q 'os_clone=standby' /c/boot/grub/grub.cfg || fail "no marker"
 grep -Eq "resume=UUID=$(blkid -s UUID -o value "$(blkid -L standby-swap)" 2>/dev/null)|noresume" /c/boot/grub/grub.cfg \
     || fail "grub.cfg does not set the standby's own resume swap"
 grep -q 'OMV standby' /c/boot/grub/grub.cfg || fail "no menu name"
+cmp -s /m/usr/share/os-clone/standby-badge.png /c/boot/efi/.VolumeBadge.png \
+    || fail "no standby badge on the standby ESP"
+test ! -e /m/boot/efi/.VolumeBadge.png || fail "standby badge on the main ESP"
 if [ "$LAYOUT" = split ]; then PREFIX=msdos2; else PREFIX=gpt3; fi
 grep -a -q "$PREFIX" /c/boot/efi/EFI/debian/grubx64.efi || fail "grubx64.efi does not look in ($PREFIX)/grub"
 test -f /c/boot/efi/EFI/BOOT/BOOTX64.EFI || fail "no fallback loader"
@@ -462,7 +467,7 @@ grep -q "root=UUID=$(uuid "$NROOT")" /n/boot/grub/grub.cfg || fail "grub.cfg doe
 for f in /etc/os-clone/standby-stamp /etc/issue.d/os-clone-standby.issue \
          /etc/update-motd.d/99-os-clone-standby \
          /etc/default/grub.d/zz-os-clone-standby.cfg \
-         /var/lib/os-clone/standby-started; do
+         /var/lib/os-clone/standby-started /boot/efi/.VolumeBadge.png; do
     test ! -e "/n$f" || fail "$f on the new main"
 done
 [ "$(cat /n/root/made-on-the-standby)" = kept ] || fail "work on the standby not carried over"

@@ -3,6 +3,10 @@ openmediavault-standbysystemdisk (8.0.2) stable; urgency=low
   * The standby's recovery boot entry now has the standby marker and the
     standby's own swap too, not only the normal entry. A recovery start
     of the standby no longer waits for the main disk's swap.
+  * After each copy, the standby's EFI partition gets a small "standby"
+    picture (.VolumeBadge.png). Boot managers such as rEFInd show it on
+    the standby's menu entry. The main disk never has it, and Rebuild
+    removes it from the new main disk.
 
  -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Fri, 11 Dec 2026 13:05:06 +1100
 

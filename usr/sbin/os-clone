@@ -120,6 +120,11 @@ ISSUE = "/etc/issue.d/os-clone-standby.issue"
 MOTD = "/etc/update-motd.d/99-os-clone-standby"
 GRUB_CFG = "/etc/default/grub.d/zz-os-clone-standby.cfg"
 OWN_FILES = (STAMP, ISSUE, MOTD, GRUB_CFG)
+# Boot managers such as rEFInd draw /.VolumeBadge.png from an ESP's root
+# on its menu entries: the standby's ESP gets this picture after each
+# copy, so its entry shows that it is the standby. Main never has one.
+BADGE_SRC = "/usr/share/os-clone/standby-badge.png"
+ESP_BADGE = "/boot/efi/.VolumeBadge.png"
 
 ROOT_EXCLUDES = ("/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*",
                  "/mnt/*", "/media/*", "/lost+found", "/swapfile",
@@ -1323,6 +1328,11 @@ def fix_copy(main, standby, nodes, when):
                # the recovery entry, which would then lack both.
                "GRUB_CMDLINE_LINUX=\"$GRUB_CMDLINE_LINUX %s %s\"\n"
                % (MARKER, resume_option(standby)))
+    if os.path.isfile(BADGE_SRC):
+        with open(BADGE_SRC, "rb") as f:
+            badge = f.read()
+        with open(t + ESP_BADGE, "wb") as f:
+            f.write(badge)
 
 
 def resume_option(standby):
@@ -1339,7 +1349,7 @@ def fix_main(running, target, nodes, started=None):
     disks, as a main system: none of the standby's own files, no marker.
     Leave the rebuilt mark, so copies pause as soon as it runs."""
     point_at(running, target, nodes)
-    for rel in OWN_FILES + (STARTED,):
+    for rel in OWN_FILES + (STARTED, ESP_BADGE):
         try:
             os.remove(TARGET + rel)
         except FileNotFoundError:
@@ -1411,7 +1421,7 @@ def verify_copy(main, standby, grub_cfg, fstab_text, as_standby=True):
         problems.append("grub.cfg on the new main disk has the %s marker"
                         % MARKER)
     if not as_standby:
-        for rel in OWN_FILES + (STARTED,):
+        for rel in OWN_FILES + (STARTED, ESP_BADGE):
             if os.path.exists(TARGET + rel):
                 problems.append("%s is on the new main disk" % rel)
     for rel in ("/boot/efi/EFI/BOOT/BOOTX64.EFI",

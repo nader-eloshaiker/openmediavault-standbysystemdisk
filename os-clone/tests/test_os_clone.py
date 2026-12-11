@@ -299,6 +299,30 @@ class TestIdentity(unittest.TestCase):
                       'resume=UUID=sb-swap-uuid"' % oc.MARKER, cfg)
         self.assertNotIn("GRUB_CMDLINE_LINUX_DEFAULT", cfg)
 
+    def _fix_copy(self, t, badge):
+        old = oc.TARGET, oc.point_at, oc.BADGE_SRC
+        oc.TARGET, oc.point_at = t + "/c", lambda *a: None
+        oc.BADGE_SRC = t + "/badge.png"
+        if badge is not None:
+            with open(oc.BADGE_SRC, "wb") as f:
+                f.write(badge)
+        os.makedirs(t + "/c/boot/efi")
+        try:
+            oc.fix_copy(self.m, self.sb, self.n, 0)
+        finally:
+            oc.TARGET, oc.point_at, oc.BADGE_SRC = old
+
+    def test_standby_esp_gets_the_badge(self):
+        with tempfile.TemporaryDirectory() as t:
+            self._fix_copy(t, b"\x89PNG badge")
+            with open(t + "/c" + oc.ESP_BADGE, "rb") as f:
+                self.assertEqual(f.read(), b"\x89PNG badge")
+
+    def test_no_badge_without_the_picture(self):
+        with tempfile.TemporaryDirectory() as t:
+            self._fix_copy(t, None)
+            self.assertFalse(os.path.exists(t + "/c" + oc.ESP_BADGE))
+
     def test_verify_copy(self):
         with tempfile.TemporaryDirectory() as t:
             old = oc.TARGET
@@ -983,6 +1007,8 @@ class TestReverse(unittest.TestCase):
                 os.makedirs(t + "/etc/default/grub.d")
                 with open(t + oc.GRUB_CFG, "w") as f:
                     f.write('GRUB_DISTRIBUTOR="OMV standby"\n')
+                os.makedirs(t + "/boot/efi", exist_ok=True)
+                open(t + oc.ESP_BADGE, "w").close()
                 with open(t + "/etc/fstab", "w") as f:
                     f.write("UUID=sb-root-uuid / ext4 defaults 0 1\n"
                             "UUID=sb-boot-uuid /boot ext4 defaults 0 2\n"
@@ -997,7 +1023,7 @@ class TestReverse(unittest.TestCase):
                 self.assertIn("UUID=NEW1-ESP1 /boot/efi ", fstab)
                 self.assertIn("UUID=photos-uuid /srv/photos", fstab)
                 self.assertNotIn("sb-root-uuid", fstab)
-                for f in (oc.STAMP, oc.GRUB_CFG, oc.STARTED):
+                for f in (oc.STAMP, oc.GRUB_CFG, oc.STARTED, oc.ESP_BADGE):
                     self.assertFalse(os.path.exists(t + f), f)
                 with open(t + oc.REBUILT) as f:
                     self.assertEqual(f.read().strip(), "1234")
