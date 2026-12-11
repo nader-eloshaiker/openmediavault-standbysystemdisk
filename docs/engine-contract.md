@@ -218,7 +218,8 @@ The plugin relies on these and does not check them again:
 - `/.VolumeBadge.png` on the standby's ESP, copied from
   `/usr/share/os-clone/standby-badge.png` when that file exists. Boot
   managers such as rEFInd draw it on the standby's menu entry. The main
-  ESP never has it.
+  ESP never gets it; another badge there (a boot manager's RAID 1 tag,
+  say) is left alone, and the copy's is replaced by the standby badge.
 - Split layout (ESP and `/boot` on a stick): the same, with the standby
   stick getting the ESP and `/boot` (labels `STANDBY_EFI`,
   `omv-standby-boot`) and the standby disk getting `/` and swap.

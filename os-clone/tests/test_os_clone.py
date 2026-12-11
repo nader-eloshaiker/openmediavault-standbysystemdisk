@@ -997,8 +997,42 @@ class TestReverse(unittest.TestCase):
             finally:
                 oc.TARGET = old
 
+    def _badge_src(self, t):
+        src = tempfile.NamedTemporaryFile("w", suffix=".png", delete=False)
+        src.write("standby badge")
+        src.close()
+        self.addCleanup(os.remove, src.name)
+        old, oc.BADGE_SRC = oc.BADGE_SRC, src.name
+        self.addCleanup(setattr, oc, "BADGE_SRC", old)
+
+    def test_new_main_keeps_another_badge(self):
+        # A boot manager's own badge (a RAID 1 tag, say) is not ours.
+        with tempfile.TemporaryDirectory() as t:
+            self._badge_src(t)
+            old, oc.TARGET = oc.TARGET, t
+            try:
+                self._tree(t, stamp=False)
+                os.makedirs(t + "/etc")
+                with open(t + "/etc/fstab", "w") as f:
+                    f.write("UUID=sb-root-uuid / ext4 defaults 0 1\n"
+                            "UUID=sb-boot-uuid /boot ext4 defaults 0 2\n"
+                            "UUID=AAAA-BBBB /boot/efi vfat umask=0077 0 1\n")
+                with open(t + oc.ESP_BADGE, "w") as f:
+                    f.write("raid1 badge")
+                oc.fix_main(self.running, self._target(), self.n)
+                self.assertTrue(os.path.exists(t + oc.ESP_BADGE))
+                self.assertFalse(any(oc.ESP_BADGE in p for p in oc.verify_copy(
+                    self.running, self._target(), "", "", False)))
+                with open(t + oc.ESP_BADGE, "w") as f:
+                    f.write("standby badge")
+                self.assertTrue(any(oc.ESP_BADGE in p for p in oc.verify_copy(
+                    self.running, self._target(), "", "", False)))
+            finally:
+                oc.TARGET = old
+
     def test_fix_main_points_at_new_disks_and_drops_standby_files(self):
         with tempfile.TemporaryDirectory() as t:
+            self._badge_src(t)
             old, oc.TARGET = oc.TARGET, t
             try:
                 self._tree(t, stamp=True)
@@ -1008,7 +1042,8 @@ class TestReverse(unittest.TestCase):
                 with open(t + oc.GRUB_CFG, "w") as f:
                     f.write('GRUB_DISTRIBUTOR="OMV standby"\n')
                 os.makedirs(t + "/boot/efi", exist_ok=True)
-                open(t + oc.ESP_BADGE, "w").close()
+                with open(t + oc.ESP_BADGE, "w") as f:
+                    f.write("standby badge")
                 with open(t + "/etc/fstab", "w") as f:
                     f.write("UUID=sb-root-uuid / ext4 defaults 0 1\n"
                             "UUID=sb-boot-uuid /boot ext4 defaults 0 2\n"

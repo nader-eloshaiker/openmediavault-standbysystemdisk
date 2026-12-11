@@ -101,6 +101,8 @@ chroot /m update-grub 2>&1 | tail -2
 install -m 755 /src/usr/sbin/os-clone /m/usr/local/sbin/os-clone
 mkdir -p /m/usr/share/os-clone
 printf 'PNG test badge' > /m/usr/share/os-clone/standby-badge.png
+# A boot manager's own badge on main (a RAID 1 tag, say) stays on main.
+printf 'PNG raid1 badge' > /m/boot/efi/.VolumeBadge.png
 mkdir -p /m/etc/os-clone
 {
     [ "$LAYOUT" = single ] || echo 'STANDBY_BOOT_SERIAL="STICK-B"'
@@ -236,7 +238,7 @@ grep -Eq "resume=UUID=$(blkid -s UUID -o value "$(blkid -L standby-swap)" 2>/dev
 grep -q 'OMV standby' /c/boot/grub/grub.cfg || fail "no menu name"
 cmp -s /m/usr/share/os-clone/standby-badge.png /c/boot/efi/.VolumeBadge.png \
     || fail "no standby badge on the standby ESP"
-test ! -e /m/boot/efi/.VolumeBadge.png || fail "standby badge on the main ESP"
+grep -q 'raid1' /m/boot/efi/.VolumeBadge.png || fail "main's own badge changed"
 if [ "$LAYOUT" = split ]; then PREFIX=msdos2; else PREFIX=gpt3; fi
 grep -a -q "$PREFIX" /c/boot/efi/EFI/debian/grubx64.efi || fail "grubx64.efi does not look in ($PREFIX)/grub"
 test -f /c/boot/efi/EFI/BOOT/BOOTX64.EFI || fail "no fallback loader"

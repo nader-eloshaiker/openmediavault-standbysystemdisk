@@ -122,9 +122,20 @@ GRUB_CFG = "/etc/default/grub.d/zz-os-clone-standby.cfg"
 OWN_FILES = (STAMP, ISSUE, MOTD, GRUB_CFG)
 # Boot managers such as rEFInd draw /.VolumeBadge.png from an ESP's root
 # on its menu entries: the standby's ESP gets this picture after each
-# copy, so its entry shows that it is the standby. Main never has one.
+# copy, so its entry shows that it is the standby. Main never has this
+# picture; it may have another badge (a boot manager's RAID 1 tag, say).
 BADGE_SRC = "/usr/share/os-clone/standby-badge.png"
 ESP_BADGE = "/boot/efi/.VolumeBadge.png"
+
+
+def has_standby_badge(root):
+    """Whether the ESP mounted under root carries the standby's badge (not
+    another one)."""
+    try:
+        with open(BADGE_SRC, "rb") as a, open(root + ESP_BADGE, "rb") as b:
+            return a.read() == b.read()
+    except OSError:
+        return False
 
 ROOT_EXCLUDES = ("/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*",
                  "/mnt/*", "/media/*", "/lost+found", "/swapfile",
@@ -1349,11 +1360,13 @@ def fix_main(running, target, nodes, started=None):
     disks, as a main system: none of the standby's own files, no marker.
     Leave the rebuilt mark, so copies pause as soon as it runs."""
     point_at(running, target, nodes)
-    for rel in OWN_FILES + (STARTED, ESP_BADGE):
+    for rel in OWN_FILES + (STARTED,):
         try:
             os.remove(TARGET + rel)
         except FileNotFoundError:
             pass
+    if has_standby_badge(TARGET):
+        os.remove(TARGET + ESP_BADGE)
     write_file(TARGET + REBUILT, "%d\n" % (started or 0))
     # The rebuilt main system trusts the standby it was rebuilt from (the
     # running system), so scheduled copies go on once they are resumed.
@@ -1421,9 +1434,12 @@ def verify_copy(main, standby, grub_cfg, fstab_text, as_standby=True):
         problems.append("grub.cfg on the new main disk has the %s marker"
                         % MARKER)
     if not as_standby:
-        for rel in OWN_FILES + (STARTED, ESP_BADGE):
+        for rel in OWN_FILES + (STARTED,):
             if os.path.exists(TARGET + rel):
                 problems.append("%s is on the new main disk" % rel)
+        if has_standby_badge(TARGET):
+            problems.append("%s (the standby badge) is on the new main disk"
+                            % ESP_BADGE)
     for rel in ("/boot/efi/EFI/BOOT/BOOTX64.EFI",
                 "/boot/efi/EFI/debian/grubx64.efi"):
         if not os.path.isfile(TARGET + rel):
