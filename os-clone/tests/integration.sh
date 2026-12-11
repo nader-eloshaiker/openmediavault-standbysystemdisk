@@ -99,6 +99,10 @@ chroot /m grub-install --target=x86_64-efi --efi-directory=/boot/efi \
 chroot /m update-grub 2>&1 | tail -2
 
 install -m 755 /src/usr/sbin/os-clone /m/usr/local/sbin/os-clone
+mkdir -p /m/usr/share/os-clone
+printf 'PNG test badge' > /m/usr/share/os-clone/standby-badge.png
+# A boot manager's own badge on main (a RAID 1 tag, say) stays on main.
+printf 'PNG raid1 badge' > /m/boot/efi/.VolumeBadge.png
 mkdir -p /m/etc/os-clone
 {
     [ "$LAYOUT" = single ] || echo 'STANDBY_BOOT_SERIAL="STICK-B"'
@@ -227,9 +231,14 @@ grep -q "root=UUID=$(blkid -s UUID -o value "$(blkid -L omv-standby)")" /c/boot/
 grep -q "search .*$SBBOOT_UUID" /c/boot/grub/grub.cfg \
     || fail "grub.cfg does not search the standby /boot"
 grep -q 'os_clone=standby' /c/boot/grub/grub.cfg || fail "no marker"
+! grep -E '^[[:space:]]*linux[[:space:]]' /c/boot/grub/grub.cfg | grep -vq 'os_clone=standby' \
+    || fail "a boot entry (recovery?) lacks the marker"
 grep -Eq "resume=UUID=$(blkid -s UUID -o value "$(blkid -L standby-swap)" 2>/dev/null)|noresume" /c/boot/grub/grub.cfg \
     || fail "grub.cfg does not set the standby's own resume swap"
 grep -q 'OMV standby' /c/boot/grub/grub.cfg || fail "no menu name"
+cmp -s /m/usr/share/os-clone/standby-badge.png /c/boot/efi/.VolumeBadge.png \
+    || fail "no standby badge on the standby ESP"
+grep -q 'raid1' /m/boot/efi/.VolumeBadge.png || fail "main's own badge changed"
 if [ "$LAYOUT" = split ]; then PREFIX=msdos2; else PREFIX=gpt3; fi
 grep -a -q "$PREFIX" /c/boot/efi/EFI/debian/grubx64.efi || fail "grubx64.efi does not look in ($PREFIX)/grub"
 test -f /c/boot/efi/EFI/BOOT/BOOTX64.EFI || fail "no fallback loader"
@@ -460,7 +469,7 @@ grep -q "root=UUID=$(uuid "$NROOT")" /n/boot/grub/grub.cfg || fail "grub.cfg doe
 for f in /etc/os-clone/standby-stamp /etc/issue.d/os-clone-standby.issue \
          /etc/update-motd.d/99-os-clone-standby \
          /etc/default/grub.d/zz-os-clone-standby.cfg \
-         /var/lib/os-clone/standby-started; do
+         /var/lib/os-clone/standby-started /boot/efi/.VolumeBadge.png; do
     test ! -e "/n$f" || fail "$f on the new main"
 done
 [ "$(cat /n/root/made-on-the-standby)" = kept ] || fail "work on the standby not carried over"

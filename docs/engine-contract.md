@@ -59,7 +59,7 @@ old system or data is refused (exit 4), as is the running standby. It
 labels the new file systems `omv-root`, `omv-boot`, `OMV_EFI` and
 `omv-swap`, so a rebuilt main disk is never read as a copy. The new main
 gets none of the standby's own files (stamp, banner, GRUB settings, the
-`os_clone=standby` marker, the started mark), GRUB is set up on it, and
+`os_clone=standby` marker, the started mark, the ESP badge), GRUB is set up on it, and
 with `NVRAM="yes"` the boot entry `OMV main` is put first in the boot
 order (an `OMV main` entry for another ESP is removed). Its status file
 run has `mode` `reverse` and an empty `trigger`; `last_clone` is
@@ -213,8 +213,13 @@ The plugin relies on these and does not check them again:
   **OMV standby**, created once and ordered after the main disk.
 - A stamp on the standby (when it was cloned), the login banner
   `STANDBY CLONE from <date>`, **OMV standby** in its boot menu, and the
-  kernel parameter `os_clone=standby` on it, which the plugin reads to
-  tell that it runs from the standby.
+  kernel parameter `os_clone=standby` on it (normal and recovery
+  entries), which the plugin reads to tell that it runs from the standby.
+- `/.VolumeBadge.png` on the standby's ESP, copied from
+  `/usr/share/os-clone/standby-badge.png` when that file exists. Boot
+  managers such as rEFInd draw it on the standby's menu entry. The main
+  ESP never gets it; another badge there (a boot manager's RAID 1 tag,
+  say) is left alone, and the copy's is replaced by the standby badge.
 - Split layout (ESP and `/boot` on a stick): the same, with the standby
   stick getting the ESP and `/boot` (labels `STANDBY_EFI`,
   `omv-standby-boot`) and the standby disk getting `/` and swap.

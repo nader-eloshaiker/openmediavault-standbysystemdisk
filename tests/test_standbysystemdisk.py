@@ -1398,6 +1398,18 @@ class TestPackaging(unittest.TestCase):
     def test_helper_is_executable(self):
         self.assertTrue(os.stat(HELPER).st_mode & stat.S_IXUSR)
 
+    def test_standby_badge_is_a_32px_png_with_its_source(self):
+        # rEFInd draws /.VolumeBadge.png at 32x32; os-clone copies this one.
+        base = os.path.join(ROOT, "usr", "share", "os-clone")
+        with open(os.path.join(base, "standby-badge.png"), "rb") as f:
+            head = f.read(24)
+        self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(head[12:16], b"IHDR")
+        self.assertEqual((int.from_bytes(head[16:20], "big"),
+                          int.from_bytes(head[20:24], "big")), (32, 32))
+        self.assertTrue(os.path.isfile(os.path.join(base,
+                                                    "standby-badge.svg")))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -120,6 +120,22 @@ ISSUE = "/etc/issue.d/os-clone-standby.issue"
 MOTD = "/etc/update-motd.d/99-os-clone-standby"
 GRUB_CFG = "/etc/default/grub.d/zz-os-clone-standby.cfg"
 OWN_FILES = (STAMP, ISSUE, MOTD, GRUB_CFG)
+# Boot managers such as rEFInd draw /.VolumeBadge.png from an ESP's root
+# on its menu entries: the standby's ESP gets this picture after each
+# copy, so its entry shows that it is the standby. Main never has this
+# picture; it may have another badge (a boot manager's RAID 1 tag, say).
+BADGE_SRC = "/usr/share/os-clone/standby-badge.png"
+ESP_BADGE = "/boot/efi/.VolumeBadge.png"
+
+
+def has_standby_badge(root):
+    """Whether the ESP mounted under root carries the standby's badge (not
+    another one)."""
+    try:
+        with open(BADGE_SRC, "rb") as a, open(root + ESP_BADGE, "rb") as b:
+            return a.read() == b.read()
+    except OSError:
+        return False
 
 ROOT_EXCLUDES = ("/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*",
                  "/mnt/*", "/media/*", "/lost+found", "/swapfile",
@@ -1319,8 +1335,15 @@ def fix_copy(main, standby, nodes, when):
     write_file(t + GRUB_CFG,
                "# Written by os-clone on the standby copy only.\n"
                "GRUB_DISTRIBUTOR=\"OMV standby\"\n"
-               "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT %s %s\"\n"
+               # _LINUX, not _LINUX_DEFAULT: Debian leaves _DEFAULT out of
+               # the recovery entry, which would then lack both.
+               "GRUB_CMDLINE_LINUX=\"$GRUB_CMDLINE_LINUX %s %s\"\n"
                % (MARKER, resume_option(standby)))
+    if os.path.isfile(BADGE_SRC):
+        with open(BADGE_SRC, "rb") as f:
+            badge = f.read()
+        with open(t + ESP_BADGE, "wb") as f:
+            f.write(badge)
 
 
 def resume_option(standby):
@@ -1342,6 +1365,8 @@ def fix_main(running, target, nodes, started=None):
             os.remove(TARGET + rel)
         except FileNotFoundError:
             pass
+    if has_standby_badge(TARGET):
+        os.remove(TARGET + ESP_BADGE)
     write_file(TARGET + REBUILT, "%d\n" % (started or 0))
     # The rebuilt main system trusts the standby it was rebuilt from (the
     # running system), so scheduled copies go on once they are resumed.
@@ -1412,6 +1437,9 @@ def verify_copy(main, standby, grub_cfg, fstab_text, as_standby=True):
         for rel in OWN_FILES + (STARTED,):
             if os.path.exists(TARGET + rel):
                 problems.append("%s is on the new main disk" % rel)
+        if has_standby_badge(TARGET):
+            problems.append("%s (the standby badge) is on the new main disk"
+                            % ESP_BADGE)
     for rel in ("/boot/efi/EFI/BOOT/BOOTX64.EFI",
                 "/boot/efi/EFI/debian/grubx64.efi"):
         if not os.path.isfile(TARGET + rel):

@@ -283,6 +283,46 @@ class TestIdentity(unittest.TestCase):
                          "resume=UUID=sb-swap")
         self.assertEqual(oc.resume_option({"swap": None}), "noresume")
 
+    def test_marker_reaches_the_recovery_entry(self):
+        # Debian's GRUB adds GRUB_CMDLINE_LINUX_DEFAULT to the normal
+        # entry only; GRUB_CMDLINE_LINUX goes to the recovery entry too.
+        with tempfile.TemporaryDirectory() as t:
+            old, oc.TARGET = oc.TARGET, t
+            old_point, oc.point_at = oc.point_at, lambda *a: None
+            try:
+                oc.fix_copy(self.m, self.sb, self.n, 0)
+                with open(t + oc.GRUB_CFG) as f:
+                    cfg = f.read()
+            finally:
+                oc.TARGET, oc.point_at = old, old_point
+        self.assertIn('GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX %s '
+                      'resume=UUID=sb-swap-uuid"' % oc.MARKER, cfg)
+        self.assertNotIn("GRUB_CMDLINE_LINUX_DEFAULT", cfg)
+
+    def _fix_copy(self, t, badge):
+        old = oc.TARGET, oc.point_at, oc.BADGE_SRC
+        oc.TARGET, oc.point_at = t + "/c", lambda *a: None
+        oc.BADGE_SRC = t + "/badge.png"
+        if badge is not None:
+            with open(oc.BADGE_SRC, "wb") as f:
+                f.write(badge)
+        os.makedirs(t + "/c/boot/efi")
+        try:
+            oc.fix_copy(self.m, self.sb, self.n, 0)
+        finally:
+            oc.TARGET, oc.point_at, oc.BADGE_SRC = old
+
+    def test_standby_esp_gets_the_badge(self):
+        with tempfile.TemporaryDirectory() as t:
+            self._fix_copy(t, b"\x89PNG badge")
+            with open(t + "/c" + oc.ESP_BADGE, "rb") as f:
+                self.assertEqual(f.read(), b"\x89PNG badge")
+
+    def test_no_badge_without_the_picture(self):
+        with tempfile.TemporaryDirectory() as t:
+            self._fix_copy(t, None)
+            self.assertFalse(os.path.exists(t + "/c" + oc.ESP_BADGE))
+
     def test_verify_copy(self):
         with tempfile.TemporaryDirectory() as t:
             old = oc.TARGET
@@ -957,8 +997,42 @@ class TestReverse(unittest.TestCase):
             finally:
                 oc.TARGET = old
 
+    def _badge_src(self, t):
+        src = tempfile.NamedTemporaryFile("w", suffix=".png", delete=False)
+        src.write("standby badge")
+        src.close()
+        self.addCleanup(os.remove, src.name)
+        old, oc.BADGE_SRC = oc.BADGE_SRC, src.name
+        self.addCleanup(setattr, oc, "BADGE_SRC", old)
+
+    def test_new_main_keeps_another_badge(self):
+        # A boot manager's own badge (a RAID 1 tag, say) is not ours.
+        with tempfile.TemporaryDirectory() as t:
+            self._badge_src(t)
+            old, oc.TARGET = oc.TARGET, t
+            try:
+                self._tree(t, stamp=False)
+                os.makedirs(t + "/etc")
+                with open(t + "/etc/fstab", "w") as f:
+                    f.write("UUID=sb-root-uuid / ext4 defaults 0 1\n"
+                            "UUID=sb-boot-uuid /boot ext4 defaults 0 2\n"
+                            "UUID=AAAA-BBBB /boot/efi vfat umask=0077 0 1\n")
+                with open(t + oc.ESP_BADGE, "w") as f:
+                    f.write("raid1 badge")
+                oc.fix_main(self.running, self._target(), self.n)
+                self.assertTrue(os.path.exists(t + oc.ESP_BADGE))
+                self.assertFalse(any(oc.ESP_BADGE in p for p in oc.verify_copy(
+                    self.running, self._target(), "", "", False)))
+                with open(t + oc.ESP_BADGE, "w") as f:
+                    f.write("standby badge")
+                self.assertTrue(any(oc.ESP_BADGE in p for p in oc.verify_copy(
+                    self.running, self._target(), "", "", False)))
+            finally:
+                oc.TARGET = old
+
     def test_fix_main_points_at_new_disks_and_drops_standby_files(self):
         with tempfile.TemporaryDirectory() as t:
+            self._badge_src(t)
             old, oc.TARGET = oc.TARGET, t
             try:
                 self._tree(t, stamp=True)
@@ -967,6 +1041,9 @@ class TestReverse(unittest.TestCase):
                 os.makedirs(t + "/etc/default/grub.d")
                 with open(t + oc.GRUB_CFG, "w") as f:
                     f.write('GRUB_DISTRIBUTOR="OMV standby"\n')
+                os.makedirs(t + "/boot/efi", exist_ok=True)
+                with open(t + oc.ESP_BADGE, "w") as f:
+                    f.write("standby badge")
                 with open(t + "/etc/fstab", "w") as f:
                     f.write("UUID=sb-root-uuid / ext4 defaults 0 1\n"
                             "UUID=sb-boot-uuid /boot ext4 defaults 0 2\n"
@@ -981,7 +1058,7 @@ class TestReverse(unittest.TestCase):
                 self.assertIn("UUID=NEW1-ESP1 /boot/efi ", fstab)
                 self.assertIn("UUID=photos-uuid /srv/photos", fstab)
                 self.assertNotIn("sb-root-uuid", fstab)
-                for f in (oc.STAMP, oc.GRUB_CFG, oc.STARTED):
+                for f in (oc.STAMP, oc.GRUB_CFG, oc.STARTED, oc.ESP_BADGE):
                     self.assertFalse(os.path.exists(t + f), f)
                 with open(t + oc.REBUILT) as f:
                     self.assertEqual(f.read().strip(), "1234")
