@@ -17,9 +17,8 @@ the same for 2 days).
 Your data disks are never copied or touched. Only the disk OMV itself
 runs from is copied.
 
-> **Status: version 8.0.0, not in omv-extras yet.** Install it from
-> [GitHub Releases](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/releases)
-> (see *Install* below). The copying is done by **os-clone**, a
+> **Status: in omv-extras since version 8.0.2** (see *Install* below).
+> The copying is done by **os-clone**, a
 > command-line tool installed with the plugin (`/usr/sbin/os-clone`); the
 > plugin runs it for you. It passes a full copy test on disk images in
 > both layouts, and on the reference NAS (USB stick layout) the copy, a
@@ -56,19 +55,21 @@ manual restore; this copy is ready to start.
 
 ## Install
 
-Until the plugin is in omv-extras, install the package from GitHub:
+The plugin is in [omv-extras](https://wiki.omv-extras.org/).
 
-1. Download `openmediavault-standbysystemdisk_8.0.0_all.deb` from the
-   [latest release](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/releases/latest).
-2. Copy it to the NAS, log in as root (over SSH or at its screen), and
-   install it with apt, which also installs what it needs:
-
-   ```sh
-   apt install ./openmediavault-standbysystemdisk_8.0.0_all.deb
-   ```
-
+1. If omv-extras isn't installed yet, install it first, as its wiki
+   describes.
+2. In the OMV web interface, open **System › Plugins**, search for
+   *standbysystemdisk*, select **openmediavault-standbysystemdisk** and
+   click **Install**.
 3. Reload the OMV web interface in your browser, then open **System ›
    Standby system disk**.
+
+Updates come through **System › Update Management** like any other
+package. Without omv-extras, you can install the `.deb` from the
+[latest release](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/releases/latest)
+instead: download it to the NAS and, as root, run
+`apt install ./openmediavault-standbysystemdisk_<version>_all.deb`.
 
 ## Using it
 
