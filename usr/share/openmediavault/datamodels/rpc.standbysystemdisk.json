@@ -6,9 +6,9 @@
 			"type": "object",
 			"properties": {
 				"enable": { "type": "boolean", "required": true },
-				"standbyserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": true },
+				"standbyserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,256}$", "required": true },
 				"confirmserial": { "type": "string", "required": false },
-				"standbybootserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": true },
+				"standbybootserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,256}$", "required": true },
 				"confirmbootserial": { "type": "string", "required": false },
 				"schedule": { "type": "string", "enum": ["off", "daily", "weekly"], "required": true },
 				"copywhen": { "type": "string", "enum": ["settled", "always"], "required": true },
@@ -28,8 +28,8 @@
 		"params": {
 			"type": "object",
 			"properties": {
-				"rebuildserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": true },
-				"rebuildbootserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$", "required": false },
+				"rebuildserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,256}$", "required": true },
+				"rebuildbootserial": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,256}$", "required": false },
 				"confirmserial": { "type": "string", "required": false },
 				"confirmbootserial": { "type": "string", "required": false },
 				"dryrun": { "type": "boolean", "required": true }

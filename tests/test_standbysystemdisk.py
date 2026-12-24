@@ -1286,6 +1286,30 @@ class TestPackaging(unittest.TestCase):
                                               "confirmbootserial"}
         self.assertEqual(names, set(self.defaults()))
 
+    def test_serial_patterns(self):
+        # Some USB sticks report a 120-character serial number.
+        found = {}
+        with open(os.path.join(OMV, "datamodels",
+                               "conf.service.standbysystemdisk.json")) as f:
+            props = json.load(f)["properties"]
+        for name in ("standbyserial", "standbybootserial"):
+            found["conf." + name] = props[name]["pattern"]
+        with open(os.path.join(OMV, "datamodels",
+                               "rpc.standbysystemdisk.json")) as f:
+            rpc = {r["id"]: r for r in json.load(f)}
+        for rid, r in rpc.items():
+            for name, p in r["params"].get("properties", {}).items():
+                if name.endswith("serial") and not name.startswith("confirm"):
+                    found[rid + "." + name] = p["pattern"]
+        self.assertEqual(len(found), 6, found)
+        self.assertEqual(len(set(found.values())), 1, found)
+        pattern = re.compile(next(iter(found.values())))
+        for good in ("", "WD-WX12345678", "0101" + "ab12" * 29,
+                     "A" * 256):
+            self.assertTrue(pattern.match(good), good)
+        for bad in ("A" * 257, "abc def", 'a"b', "a$b", "a;b", "a\nb"):
+            self.assertFalse(pattern.match(bad), bad)
+
     def test_routes_navigation_components(self):
         wb = os.path.join(OMV, "workbench")
         components = {os.path.basename(p)[:-5] for p in
