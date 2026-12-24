@@ -13,12 +13,12 @@
 		},
 		"standbyserial": {
 			"type": "string",
-			"pattern": "^[A-Za-z0-9._:-]{0,64}$",
+			"pattern": "^[A-Za-z0-9._:-]{0,256}$",
 			"default": ""
 		},
 		"standbybootserial": {
 			"type": "string",
-			"pattern": "^[A-Za-z0-9._:-]{0,64}$",
+			"pattern": "^[A-Za-z0-9._:-]{0,256}$",
 			"default": ""
 		},
 		"schedule": {
