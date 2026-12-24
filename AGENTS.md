@@ -10,8 +10,11 @@ workbench) configures it.
 
 ## Rules that always apply
 
-1. **No AI attribution anywhere**: no `Co-Authored-By`, session links or
-   "generated with" lines in commits, PRs, code or docs.
+1. **AI attribution is welcome** (owner, 2026-12-17), in the form upstream
+   openmediavault's AI policy asks for: an `Assisted-by: Claude Code (<model id>)`
+   trailer before any `Signed-off-by:` in each commit Claude helped with, and the
+   AI box ticked in pull request templates that have one. No session links or
+   "Generated with" lines.
 2. **No personal data in the repo**: no IP addresses, host names or serial
    numbers. Use `NAS_HOST` and "the reference NAS".
 3. **Never let a data disk become the standby.** Disks are offered by
