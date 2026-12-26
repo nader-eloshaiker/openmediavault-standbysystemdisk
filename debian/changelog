@@ -14,7 +14,7 @@ openmediavault-standbysystemdisk (8.0.3) stable; urgency=low
     The plugin now corrects that record once per start on the main
     system, also on systems rebuilt before this version.
 
- -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Thu, 24 Dec 2026 10:00:00 +1100
+ -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Sat, 26 Dec 2026 21:48:47 +1100
 
 openmediavault-standbysystemdisk (8.0.2) stable; urgency=low
 
