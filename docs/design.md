@@ -222,7 +222,11 @@ copy, so a wrong choice cannot destroy anything. The rebuilt main has
 its own labels (`omv-root`, …) and none of the standby's marks, and gets
 the boot entry `OMV main`, first in the boot order. The standby keeps its
 started mark, so copies pause until the admin, back on the main disk,
-resumes them. `--reverse` also leaves the mark
+resumes them. OMV keeps its own (hidden) record of the file system on
+`/`; on the rebuilt main it still names the old main's UUID, so
+Storage › File Systems showed a *Missing* row. Since 8.0.3 the watcher,
+once per start on the main system, points that record at the running
+`/` (`fix_root_mntent`). `--reverse` also leaves the mark
 `/var/lib/os-clone/rebuilt` on the new main, so the plugin pauses copies
 as soon as it runs there; without it, Status said *Out of date* until
 the first copy found the started mark.

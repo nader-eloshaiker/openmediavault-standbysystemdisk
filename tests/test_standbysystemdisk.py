@@ -96,6 +96,7 @@ class Temp(unittest.TestCase):
         self.patch("EFI_DIR", self.tmp)  # exists: UEFI
         self.patch("next_scheduled_run", lambda: None)
         self.patch("read_boot_order", lambda: None)
+        self.patch("fix_root_mntent", lambda: "")
         # Keep the helper's messages out of the test report.
         for stream in ("sys.stdout", "sys.stderr"):
             p = unittest.mock.patch(stream, new_callable=io.StringIO)
@@ -575,6 +576,58 @@ class TestAptHook(Temp):
         self.assertEqual(self.hook(), 0)
 
 
+class TestRootMntent(unittest.TestCase):
+    """OMV's record of / after a Rebuild gave / a new UUID."""
+    UUID = "fe0f6c3f-e26b-4fc3-aa96-c36578e4855d"
+    OLD = "/dev/disk/by-uuid/1535c5f7-66fd-420e-b5c0-dbeddb558821"
+
+    def go(self, fsname, findmnt=None, entries=None, fail=None):
+        rows = entries if entries is not None else [
+            {"uuid": "79684322-3eac-11ea-a974-63a080abab18", "fsname": fsname,
+             "dir": "/", "type": "ext4", "hidden": True},
+            {"uuid": "x", "fsname": "tank-bulk", "dir": "/tank", "type": "zfs"}]
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if fail and cmd[0] == fail:
+                raise subprocess.CalledProcessError(1, cmd)
+            if cmd[0] == "findmnt":
+                out = findmnt if findmnt is not None else \
+                    "/dev/sdc2 %s\n" % self.UUID
+            elif cmd[1] == "read":
+                out = json.dumps(rows)
+            else:
+                out = ""
+            return unittest.mock.Mock(stdout=out, returncode=0)
+        with unittest.mock.patch.object(ssd.subprocess, "run", run), \
+                unittest.mock.patch("sys.stdout", new_callable=io.StringIO):
+            result = ssd.fix_root_mntent()
+        updates = [json.loads(c[3]) for c in calls if c[:2] ==
+                   ["omv-confdbadm", "update"]]
+        return result, updates
+
+    def test_stale_uuid_is_replaced(self):
+        result, updates = self.go(self.OLD)
+        self.assertEqual(result, "/dev/disk/by-uuid/" + self.UUID)
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0]["fsname"], result)
+        self.assertEqual(updates[0]["dir"], "/")
+        self.assertTrue(updates[0]["hidden"])         # nothing else changes
+
+    def test_right_record_is_left_alone(self):
+        for fsname in ("/dev/disk/by-uuid/" + self.UUID, self.UUID):
+            self.assertEqual(self.go(fsname), ("", []))
+
+    def test_cannot_check_changes_nothing(self):
+        self.assertEqual(self.go(self.OLD, fail="findmnt"), (None, []))
+        self.assertEqual(self.go(self.OLD, fail="omv-confdbadm"), (None, []))
+        self.assertEqual(self.go(self.OLD, findmnt=""), (None, []))
+        two = [{"dir": "/", "fsname": self.OLD}] * 2
+        self.assertEqual(self.go(self.OLD, entries=two), (None, []))
+        self.assertEqual(self.go(self.OLD, entries=[]), (None, []))
+
+
 class TestWatch(Temp):
     NOW = 2_000_000_000
 
@@ -631,6 +684,32 @@ class TestWatch(Temp):
         self.watch(now=self.NOW + 7200)
         st = ssd.status(self.devices, config(), self.NOW)
         self.assertEqual(st["boot_problem"], "")
+
+    def test_root_record_checked_once_per_start_on_main_only(self):
+        self.put_status(result="ok", last_clone=self.NOW - 3600,
+                        finished=self.NOW - 3600)
+        self.scripted_engine()
+        checks = []
+        self.patch("fix_root_mntent", lambda: checks.append(1) or "")
+        self.watch()
+        self.watch(now=self.NOW + 3600)     # not again in the same start
+        self.assertEqual(len(checks), 1)
+        with open(ssd.BOOT_ID, "w") as f:   # the next start
+            f.write("boot-2\n")
+        self.watch(now=self.NOW + 7200)
+        self.assertEqual(len(checks), 2)
+        with open(ssd.BOOT_ID, "w") as f:   # started from the standby
+            f.write("boot-3\n")
+        os.makedirs(os.path.dirname(ssd.ENGINE_STAMP), exist_ok=True)
+        with open(ssd.ENGINE_STAMP, "w") as f:
+            f.write("cloned=1\nfrom=%s\nfrom_boot=\n" % MAIN)
+        with open(ssd.CMDLINE, "w") as f:
+            f.write("root=UUID=x ro os_clone=standby\n")
+        self.devices = [system_disk(serial=SPARE)]
+        self.assertTrue(ssd.status(self.devices, config(),
+                                   self.NOW)["booted_from_standby"])
+        self.watch(now=self.NOW + 10800)
+        self.assertEqual(len(checks), 2)
 
     def test_boot_order_checked_after_a_copy(self):
         self.scripted_engine(boot=(ssd.EXIT_CHECK_PROBLEMS,

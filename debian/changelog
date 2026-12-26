@@ -9,6 +9,10 @@ openmediavault-standbysystemdisk (8.0.3) stable; urgency=low
   * After each copy, the standby gets an fstrim, so a flash standby with
     TRIM support knows which blocks are free. The standby is mounted only
     during copies, so the weekly fstrim never reached it.
+  * After a Rebuild, Storage > File Systems showed a "Missing" EXT4 row:
+    OMV's own record of / still named the old main disk's file system.
+    The plugin now corrects that record once per start on the main
+    system, also on systems rebuilt before this version.
 
  -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Thu, 24 Dec 2026 10:00:00 +1100
 
