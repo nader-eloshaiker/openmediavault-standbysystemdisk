@@ -1448,18 +1448,30 @@ def verify_copy(main, standby, grub_cfg, fstab_text, as_standby=True):
     return problems
 
 
-def ensure_entry(s, esp_disk, esp):
-    """Create the named boot entry once, after the one we started from."""
+def ensure_entry(s, esp_disk, esp, main_disk=None, main_esp=None):
+    """Create the named boot entry once, after the one we started from.
+    An entry of that name for another ESP (an earlier standby disk) goes
+    first; never the entry we started from or one for the main ESP."""
+    info = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
+    warnings = []
+    for n, (label, path) in sorted(info["entries"].items()):
+        if label != s["label"] or entry_points_at(path, esp_disk, esp):
+            continue
+        if n == info["current"] or (main_esp is not None and entry_points_at(
+                path, main_disk or {}, main_esp)):
+            warnings.append("boot entry %s %r does not point at the "
+                            "standby's ESP" % (n, s["label"]))
+            continue
+        run(["efibootmgr", "-q", "-b", n, "-B"])
+        say("Removed boot entry Boot%s %r: it was for an earlier standby"
+            % (n, s["label"]))
+    if warnings:
+        return warnings, None
     info = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
     mine = [n for n, (label, _) in info["entries"].items()
             if label == s["label"]]
     if mine:
-        warnings = []
-        for n in mine:
-            if not entry_points_at(info["entries"][n][1], esp_disk, esp):
-                warnings.append("boot entry %s %r does not point at the "
-                                "standby's ESP" % (n, s["label"]))
-        return warnings, None
+        return [], None
     run(["efibootmgr", "-q", "-c", "-d", esp_disk["name"], "-p", "1",
          "-L", s["label"], "-l", "\\EFI\\debian\\grubx64.efi"])
     after = parse_efibootmgr(run(["efibootmgr", "-v"], capture=True).stdout)
@@ -1582,6 +1594,28 @@ def prepare_disks(main, boot_disk, root_disk, states, labels, role):
             else:
                 run(["mkfs.ext4", "-q", "-F", "-L", label, p[n]["name"]])
     settle()
+
+
+def trim_standby(split):
+    """Tell a flash standby which blocks are free (TRIM), so that its
+    wear levelling can use them. The standby is mounted only while a copy
+    runs, so fstrim.timer never sees it. A device without TRIM is skipped;
+    this never fails a copy."""
+    trimmed = []
+    for where in [TARGET] + ([TARGET + "/boot"] if split else []) \
+            + [TARGET + "/boot/efi"]:
+        if not os.path.ismount(where):
+            continue
+        try:
+            p = subprocess.run(["fstrim", where], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+        except OSError:
+            return trimmed
+        if p.returncode == 0:
+            trimmed.append(where)
+    if trimmed:
+        say("Trimmed the free space on the standby")
+    return trimmed
 
 
 def mount_source_view(m):
@@ -1708,7 +1742,8 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
         say("Would copy / (%.1f GiB used)%s and the ESP, then set up GRUB "
             "on the copy" % (used["/"] / GiB, ", /boot" if split else ""))
         if s["nvram"]:
-            say("Would create the boot entry %r if it is missing" % s["label"])
+            say("Would create the boot entry %r if it is missing, or "
+                "replace one for an earlier standby" % s["label"])
         if excludes:
             say("Leaves out: " + ", ".join(excludes))
         return 0, "dry run"
@@ -1752,6 +1787,7 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
             write_key(TARGET, KEY, key)
             if split:
                 write_key(TARGET + "/boot", BOOT_KEY, key)
+        trim_standby(split)
     finally:
         released = m.release()
         subprocess.run(["sync"])
@@ -1763,8 +1799,9 @@ def clone(s, trigger, dry_run, st, overwrite_started=False):
     warnings = []
     if s["nvram"]:
         try:
-            warnings, created = ensure_entry(s, nodes[esp_disk["name"]],
-                                             standby["esp"])
+            warnings, created = ensure_entry(
+                s, nodes[esp_disk["name"]], standby["esp"],
+                nodes.get(main["esp"]["disk"]), main["esp"])
         except Stop as e:       # the copy itself is good
             warnings, created = ["boot entry: " + e.message], None
         if created:
@@ -1933,7 +1970,7 @@ def boot_order(s, st, repair):
     second = sbs[0] if sbs else None
     if standby and s["nvram"] and not second:
         warnings, second = ensure_entry(s, nodes[sb_esp_disk["name"]],
-                                        standby["esp"])
+                                        standby["esp"], esp_disk, esp)
         for w in warnings:
             say("Warning: " + w)
     order = parse_efibootmgr(run(["efibootmgr", "-v"],

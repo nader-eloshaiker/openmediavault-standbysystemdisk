@@ -210,7 +210,13 @@ The plugin relies on these and does not check them again:
   `omv-standby`), a copy of the ESP, and the standby's own `fstab` and
   GRUB set up to boot by its own UUIDs.
 - `grub-install --no-nvram` on routine runs; one NVRAM entry
-  **OMV standby**, created once and ordered after the main disk.
+  **OMV standby**, created once and ordered after the main disk. An
+  **OMV standby** entry for another ESP (an earlier standby disk) is
+  removed first, but never the entry the system started from or one
+  for the main ESP; those stay, with a warning.
+- After each copy, `fstrim` of the standby's file systems before they
+  are unmounted, so a flash standby with TRIM learns which blocks are
+  free. Devices without TRIM are skipped; it never fails a copy.
 - A stamp on the standby (when it was cloned), the login banner
   `STANDBY CLONE from <date>`, **OMV standby** in its boot menu, and the
   kernel parameter `os_clone=standby` on it (normal and recovery
