@@ -237,7 +237,9 @@ was refreshed.
 
 os-clone writes the firmware's boot variables only to add **OMV standby**
 once, after the entry the system started from, and (`--reverse`) **OMV
-main** once, first. Routine copies run `grub-install --no-nvram`. Making
+main** once, first. When the standby disk is replaced, the old disk's
+**OMV standby** entry is removed and a new one made; until 8.0.3 it
+stayed, and the new standby got no entry. Routine copies run `grub-install --no-nvram`. Making
 this automatic is what gives the fallback on a NAS with no screen; a
 manual step would need a monitor, a keyboard and firmware that can add an
 entry by file path. Settings › Advanced turns it off (`NVRAM="no"`) for

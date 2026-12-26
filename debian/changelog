@@ -3,6 +3,12 @@ openmediavault-standbysystemdisk (8.0.3) stable; urgency=low
   * Serial numbers can now have up to 256 characters, not 64. Some USB
     sticks report a serial number of 120 characters, and Save refused
     them as the standby disk or stick. The Rebuild page takes them too.
+  * A new standby disk now gets its own "OMV standby" boot entry. Before,
+    the entry of the old standby disk stayed, with a warning, and the
+    new one had none, also after "Repair the boot order".
+  * After each copy, the standby gets an fstrim, so a flash standby with
+    TRIM support knows which blocks are free. The standby is mounted only
+    during copies, so the weekly fstrim never reached it.
 
  -- Nader Eloshaiker <1904325+nader-eloshaiker@users.noreply.github.com>  Thu, 24 Dec 2026 10:00:00 +1100
 
