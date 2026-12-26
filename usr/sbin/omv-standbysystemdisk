@@ -214,6 +214,50 @@ def omv_mount_uuids():
     return uuids
 
 
+def fix_root_mntent():
+    """OMV keeps its own record of the file system on / (hidden in
+    Storage > File Systems). A main system rebuilt by os-clone --reverse
+    has new UUIDs, so that record names a file system that is gone, and
+    the page shows a Missing row. Point it at the running /. Returns the
+    new fsname, "" when nothing had to change, None when it could not
+    check (then the watcher tries again)."""
+    try:
+        found = subprocess.run(["findmnt", "-n", "-o", "SOURCE,UUID", "/"],
+                               capture_output=True, text=True, check=True,
+                               timeout=30).stdout.split()
+        out = subprocess.run(["omv-confdbadm", "read",
+                              "conf.system.filesystem.mountpoint"],
+                             capture_output=True, text=True, check=True,
+                             timeout=60).stdout
+        entries = json.loads(out)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if len(found) != 2 or not isinstance(entries, list):
+        return None
+    source, uuid = found
+    roots = [e for e in entries if isinstance(e, dict) and e.get("dir") == "/"]
+    if len(roots) != 1:
+        return None
+    entry = roots[0]
+    fsname = str(entry.get("fsname", ""))
+    want = "/dev/disk/by-uuid/" + uuid
+    if fsname == want or fsname.lower() == uuid.lower() or (
+            fsname.startswith("/dev/") and os.path.exists(fsname) and
+            os.path.realpath(fsname) == os.path.realpath(source)):
+        return ""
+    entry["fsname"] = want
+    try:
+        subprocess.run(["omv-confdbadm", "update",
+                        "conf.system.filesystem.mountpoint",
+                        json.dumps(entry)], capture_output=True, check=True,
+                       timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    print("OMV's record of / named %s, which is gone; it now names %s"
+          % (fsname or "nothing", want))
+    return want
+
+
 def lock_held():
     """True while an engine run holds its lock (flock on ENGINE_LOCK)."""
     import fcntl
@@ -1071,6 +1115,11 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
                 pause("started", now=started or now)
             if answered:
                 seen["started_checked"] = bid
+                write_json(WATCH_STATE, seen)
+        if bid and seen.get("root_checked") != bid:
+            # After a Rebuild, / has a new UUID (Storage > File Systems).
+            if fix_root_mntent() is not None:
+                seen["root_checked"] = bid
                 write_json(WATCH_STATE, seen)
         if bid and seen.get("boot_checked") != bid:
             if not config.get("bootentry", True) or \
