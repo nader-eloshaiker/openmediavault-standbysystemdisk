@@ -18,6 +18,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A pull request is squash-merged under its title, and release-please
+  # reads those titles for the next version and the release notes
+  # (MAINTAINING.md). So the title must be a conventional commit.
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Conventional title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|perf|revert|docs|test|build|ci|refactor|style|chore'
+          if ! printf '%s' "$TITLE" | grep -Eq "^($types)(\([a-z0-9-]+\))?!?: [^ ].*"; then
+            echo "::error::Title \"$TITLE\" is not a conventional commit: <type>[(scope)][!]: <words>, with a type of $types. feat and fix go in the release notes, so write them for the NAS owner."
+            exit 1
+          fi
+
   build:
     runs-on: ubuntu-latest
     container: debian:trixie
@@ -105,10 +123,42 @@ jobs:
           name: openmediavault-standbysystemdisk-deb
           path: dist
 
+      # release-please (MAINTAINING.md) has already made the tag's release,
+      # as a draft, so nobody sees a release without its package: add the
+      # assets and the notes, then publish it. A tag pushed by hand has no
+      # release yet: create it.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.deb \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes-file dist/release-notes.md
+          prerelease=false
+          title="$GITHUB_REF_NAME"
+          if [ "${PRERELEASE:-false}" = true ]; then
+            prerelease=true
+            title="$GITHUB_REF_NAME (beta)"
+          fi
+          latest=true
+          [ "$prerelease" = true ] && latest=false
+          assets=$(ls dist/*.deb dist/SHA256SUMS 2>/dev/null)
+          # The list holds drafts; the by-tag lookup does not.
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq "[.[] | select(.tag_name == \"$GITHUB_REF_NAME\")][0].id // empty")
+          if [ -z "$id" ]; then
+            flag=""
+            [ "$prerelease" = true ] && flag="--prerelease"
+            # shellcheck disable=SC2086
+            gh release create "$GITHUB_REF_NAME" $assets \
+              --repo "$GITHUB_REPOSITORY" --verify-tag $flag \
+              --title "$title" --notes-file dist/release-notes.md
+            exit 0
+          fi
+          for f in $assets; do
+            name=$(basename "$f")
+            old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq ".[] | select(.name == \"$name\") | .id")
+            if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"; fi
+            gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$name" \
+              -H "Content-Type: application/octet-stream" --input "$f" --jq .name
+          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" \
+            -f name="$title" -F prerelease="$prerelease" -F draft=false -f make_latest="$latest" \
+            -F body=@dist/release-notes.md --jq '"published \(.html_url)"'

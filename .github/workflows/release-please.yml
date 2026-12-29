@@ -1,0 +1,82 @@
+# Release pull requests (docs/build-and-release.md). On every push to main, release-please reads the
+# conventional titles of the commits since the last release and keeps one pull request,
+# "chore: release <version>", up to date: the version in .release-please-manifest.json and
+# version.txt, the notes in CHANGELOG.md, and (the second step) the debian/changelog entry. Merging
+# that pull request makes release-please create the tag v<version> and a draft GitHub release. The
+# tag starts ci.yml, whose job `release` adds the package, publishes the draft and rebuilds the apt
+# repository, as it did for a tag pushed by hand.
+#
+# It runs with RELEASE_PLEASE_TOKEN, a fine-grained token of the owner (contents and pull requests:
+# write, on this repository only). The workflow token cannot do it: a pull request it opens runs no
+# checks, so `build` never passes, and only an admin may create a v* tag (ruleset "release tags").
+# Without the secret, this workflow does nothing.
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Token
+        id: token
+        env:
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::RELEASE_PLEASE_TOKEN is not set, so there is no release pull request (docs/build-and-release.md)."
+          fi
+
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        if: steps.token.outputs.present == 'true'
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      # release-please has no Debian updater: write the entry on the pull request's branch. A push
+      # with the owner's token runs the checks on that commit, so `build` gates the merge as usual.
+      # The branch is read here, not with fromJSON in a later step: a skipped step still evaluates
+      # its env, and fromJSON of an empty output fails the run.
+      - name: Release pull request
+        id: pr
+        if: steps.release.outputs.pr != ''
+        env:
+          PR: ${{ steps.release.outputs.pr }}
+        run: echo "branch=$(jq -r .headBranchName <<< "$PR")" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the release pull request
+        if: steps.pr.outputs.branch != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+
+      - name: debian/changelog entry
+        if: steps.pr.outputs.branch != ''
+        env:
+          BRANCH: ${{ steps.pr.outputs.branch }}
+        run: |
+          python3 tools/release-changelog.py
+          if git diff --quiet -- debian/changelog; then
+            exit 0
+          fi
+          version=$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' debian/changelog)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "chore: debian/changelog for $version" -- debian/changelog
+          git push -q origin "HEAD:$BRANCH"
