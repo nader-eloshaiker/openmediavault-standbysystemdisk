@@ -23,8 +23,13 @@ make docker-check   # what CI runs: tests, syntax checks, build, lintian
 - Changes to how os-clone is called or read go into
   [docs/engine-contract.md](docs/engine-contract.md) in the same pull
   request.
-- New config fields need a version bump in `debian/changelog` and a
-  confdb migration. Versions are PEP 440: `8.0.N`.
+- New config fields need a confdb migration, named after the next
+  version; release-please makes the version bump. Versions are PEP 440: `8.0.N`.
+- Title the pull request as a [conventional commit](https://www.conventionalcommits.org)
+  (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, with an optional
+  scope). It is squash-merged under that title, and release-please makes
+  the version and the release notes from it, so write `feat` and `fix`
+  titles for the NAS owner. CI checks the title.
 - Commit messages: an imperative subject, and a body explaining why.
 - Every change reaches `main` through a pull request, and CI must pass
   first.
