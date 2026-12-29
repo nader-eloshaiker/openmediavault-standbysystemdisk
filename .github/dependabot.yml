@@ -6,6 +6,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # A conventional title, which the pr-title check requires: "ci(deps): bump ...".
+    commit-message:
+      prefix: ci
+      include: scope
     groups:
       actions:
         patterns: ['*']
