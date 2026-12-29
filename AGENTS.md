@@ -29,8 +29,10 @@ workbench) configures it.
    `docs/engine-contract.md`, `usr/sbin/os-clone` and
    `usr/sbin/omv-standbysystemdisk`; change them together, with tests.
 6. **Versions are PEP 440** (`8.0.N`; major = OMV major; no `~`). New
-   config fields need a version bump and a confdb migration. Defaults live
-   only in the datamodel.
+   config fields need a confdb migration named after the next version
+   (the version in `.release-please-manifest.json` plus one in the last
+   place); release-please makes the version bump. Defaults live only in
+   the datamodel.
 7. **Plain words in the UI**: settings are clicks, not commands. The one
    free-text field (folders to leave out) sits under Advanced and is
    validated.
@@ -40,6 +42,22 @@ workbench) configures it.
 9. Run `make test` before every build.
 10. Nothing is published (repository, release, omv-extras) without the
     owner's OK.
+11. **Releases come from release-please**
+    ([MAINTAINING.md](MAINTAINING.md)). Title every pull request as a
+    conventional commit (`feat:`, `fix(scope):`, `docs:`, `test:`,
+    `ci:`, `chore:` ...): it is squash-merged under that title, and the
+    CI job `pr-title` refuses any other. Only `feat:` and `fix:` (and
+    `perf:`, `revert:`) make a release, and their titles become the
+    release notes, so write them for the NAS owner; give a change that
+    leaves the installed package as it was another type. Never bump the
+    version, write `CHANGELOG.md` or a `debian/changelog` entry, edit
+    `.release-please-manifest.json` or `version.txt`, or push a tag by
+    hand: release-please's pull request `chore: release <version>`
+    carries all of them, and merging it releases, with the owner's OK.
+    CI releases only a tag on a commit of `main`. After the release, the
+    omv-extras fork gets its pull request from
+    `tools/upstream-release.sh v<version>`, also only with the owner's
+    OK.
 
 ## Layout
 
