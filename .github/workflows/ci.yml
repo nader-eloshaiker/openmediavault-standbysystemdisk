@@ -154,7 +154,10 @@ jobs:
           fi
           latest=true
           [ "$prerelease" = true ] && latest=false
-          assets=$(ls dist/*.deb dist/SHA256SUMS 2>/dev/null)
+          # No step wrote SHA256SUMS, so the old `ls dist/*.deb dist/SHA256SUMS`
+          # exited 2 and stopped the step before v8.0.4 was published.
+          (cd dist && sha256sum -- *.deb > SHA256SUMS)
+          assets="$(ls dist/*.deb) dist/SHA256SUMS"
           # The list holds drafts; the by-tag lookup does not.
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
             --jq "[.[] | select(.tag_name == \"$GITHUB_REF_NAME\")][0].id // empty")
