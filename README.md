@@ -109,9 +109,11 @@ Each new change starts the count again. Logs and caches do not count.
   standby still holds the system from before it.
 - The Status page shows what changed and when it will be copied.
 - **Copy now** copies at once, when you know the system works.
-- If the system keeps changing, the standby gets older; after the time
-  set in *Warn when the last good copy is older than*, the Status page
-  (and a mail) says so.
+- If the system keeps changing, the standby gets older. A day after the
+  change should have been copied, the Status page, the dashboard and one
+  mail (with notifications on) say so. They ask you to click **Copy now**
+  once you know the system works. After the time set in *Warn when the
+  last good copy is older than*, the out-of-date mail follows each day.
 
 ## Copy before every update
 

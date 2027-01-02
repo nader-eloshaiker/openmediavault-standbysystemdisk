@@ -32,8 +32,9 @@ Sub-commands:
   may-run-scheduled       Exit 0 if the scheduled clone may run now
                           (ExecCondition of standbysystemdisk-clone.service).
   apt-hook                DPkg::Pre-Invoke: copy before packages change.
-  watch                   Mail on a failed run, a stale standby, or a boot
-                          from the standby (hourly timer).
+  watch                   Mail on a failed run, a stale standby, a system
+                          that keeps changing, or a boot from the standby
+                          (hourly timer).
   booted-from-standby     Exit 0 when the running system is the standby.
   pause                   Stop all automatic copies until resume.
   resume                  Allow copies again; the next one may overwrite a
@@ -689,9 +690,16 @@ def status(devices=None, config=None, now=None, cmdline=None):
     if config.get("copywhen", "settled") == "settled" and \
             isinstance(changes, dict) and changes.get("since"):
         since = int(changes["since"])
-        pending = {"since": since, "areas": list(changes.get("areas") or []),
-                   "settle_at": since + 86400 * int(
-                       config.get("settledays", 2) or 2)}
+        first = int(changes.get("first") or since)
+        settle = 86400 * int(config.get("settledays", 2) or 2)
+        # It keeps changing: the oldest change not copied has waited a day
+        # longer than the settle time, and the newest has not settled. Only
+        # Copy now copies it then; the Status page says so.
+        pending = {"since": since, "first": first,
+                   "areas": list(changes.get("areas") or []),
+                   "settle_at": since + settle,
+                   "keeps_changing": now - first >= settle + 86400
+                   and now - since < settle}
     age = now - int(current) if current else None
     stale = config["enable"] and (
         age is None or age > config["staledays"] * 86400)
@@ -1208,6 +1216,33 @@ def watch(now=None, mail=send_mail, devices=None, config=None):
         if mail(subject, body):
             state["failure_mailed"] = finished
             sent.append(subject)
+
+    # It keeps changing: one mail per run of changes, days before the
+    # out-of-date mail. Only Copy now copies it (docs/design.md).
+    pending = st.get("pending") or {}
+    if config["enable"] and not st["paused"] and not st["stale"] and \
+            pending.get("keeps_changing"):
+        if state.get("changing_mailed") != pending["first"]:
+            subject = "%s: the standby system disk waits for Copy now" % host
+            body = ("The system keeps changing, so the plugin has not "
+                    "copied it. The last good copy is from %s. The plugin "
+                    "copies a change only when the system stays unchanged "
+                    "for %d days, and each new change starts this time "
+                    "again. The oldest change that is not copied is from "
+                    "%s.\n\nIf the system works correctly, open System > "
+                    "Standby system disk > Status and click Copy now.\n"
+                    "If you do nothing, the standby keeps its last copy. "
+                    "After %d days you get the out-of-date mail." % (
+                        describe_age(st["age"]),
+                        config.get("settledays", 2),
+                        time.strftime("%Y-%m-%d %H:%M", time.localtime(
+                            pending["first"])),
+                        config["staledays"]))
+            if mail(subject, body):
+                state["changing_mailed"] = pending["first"]
+                sent.append(subject)
+    elif not pending:
+        state.pop("changing_mailed", None)
 
     if config["enable"] and st["stale"] and \
             now - int(state.get("stale_mailed") or 0) >= 86400:

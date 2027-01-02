@@ -40,11 +40,17 @@ standby is written and when a check fails, so a half-written or damaged
 standby is always copied again.
 
 There is no "copy anyway after N days": that would copy whatever the
-system is on that day, the case this guards against. If the system keeps
-changing, the out-of-date warning says so and suggests **Copy now**:
-the admin, not a timer, says the system works. *Every time* keeps the
-old behaviour, for a system disk that also holds app data that should
-reach the standby every night.
+system is on that day, the case this guards against. OMV installs Debian
+security updates by itself (unattended-upgrades), so such a copy could
+also take updates that no one has looked at. If the system keeps
+changing, the admin is told and asked to click **Copy now**: the admin,
+not a timer, says the system works. Since 8.0.4 the Status page, the
+dashboard and one mail (with notifications on) say so as soon as the
+oldest change not copied has waited a day longer than the settle time
+while the newest has not settled (`changes.json` keeps the time of the
+first change for this). Before, only the out-of-date warning said it,
+days later. *Every time* keeps the old behaviour, for a system disk that
+also holds app data that should reach the standby every night.
 
 ## Pieces
 

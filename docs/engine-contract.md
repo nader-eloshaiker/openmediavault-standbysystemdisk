@@ -19,7 +19,7 @@ and the labels the helper looks for match what os-clone reads and makes.
 | Folders to leave out | `/etc/os-clone/excludes` | the plugin (salt) |
 | Result of the last run | `/var/lib/os-clone/status.json` | os-clone |
 | Fingerprint of the system at the last good copy | `/var/lib/os-clone/fingerprint` (JSON: `digest`, `areas` {area: digest}, `copied`) | os-clone: written after a good copy; deleted before the standby is written and when `--check` fails |
-| Changes since the last good copy | `/var/lib/os-clone/changes.json` (JSON: `fingerprint`, `since` (Unix time the system last changed), `areas` [list]); absent when the system is as copied | os-clone: every run and `--note-changes` |
+| Changes since the last good copy | `/var/lib/os-clone/changes.json` (JSON: `fingerprint`, `since` (Unix time the system last changed), `first` (Unix time it first changed after the last good copy; may be missing in files from before 8.0.4), `areas` [list]); absent when the system is as copied | os-clone: every run and `--note-changes` |
 | Lock while running | `/run/os-clone-lock/lock` (directory mode 0700, file mode 0600, both root's) | os-clone |
 | The standby was started | `/var/lib/os-clone/standby-started` (on the standby's own `/`; first line: Unix time) | the plugin's watcher, while running from the standby |
 | The standby's key | `/var/lib/os-clone/standby-key` on the standby's own `/` and, split layout, `/os-clone-standby-key` on its `/boot` (the stick): 64 random hex digits and a newline, mode 0600, root's | os-clone: a new key after each good `--trigger manual` copy |
