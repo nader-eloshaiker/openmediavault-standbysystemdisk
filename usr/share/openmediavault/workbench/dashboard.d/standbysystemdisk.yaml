@@ -9,14 +9,15 @@ data:
       - admin
   title: _("Standby system disk")
   description: _("Shows how old the standby copy is, and which disk the NAS runs from.")
+  dataSource:
+    kind: datastore
+    proxy:
+      service: StandbySystemDisk
+      get:
+        method: getDashboard
   grid:
     item:
       content: '{{ label }}<br>{{ value }}'
       class: 'omv-cursor-pointer omv-text-center omv-text-nowrap {{ colour }}'
       tooltip: '{{ value }}'
       url: '/system/standbysystemdisk/status'
-    store:
-      proxy:
-        service: StandbySystemDisk
-        get:
-          method: getDashboard

@@ -1341,6 +1341,27 @@ class TestPackaging(unittest.TestCase):
             self.assertRegex(spec, r"^((Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?"
                              r"\*-\*-\* \d\d:00:00$", schedule)
 
+    def test_dashboard_widget_uses_datasource(self):
+        # OMV 8.10 reads a widget's data from dataSource; the classic UI
+        # and Atrium UI store the chosen widgets by id, so it never changes.
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("python3-yaml not installed")
+        data = yaml.safe_load(read(os.path.join(
+            ROOT, "usr/share/openmediavault/workbench/dashboard.d",
+            "standbysystemdisk.yaml")))["data"]
+        self.assertEqual(data["id"], "5c9e1b74-3a2f-4d86-b0e7-2f8a6d4c1e93")
+        self.assertEqual(data["dataSource"], {
+            "kind": "datastore",
+            "proxy": {"service": "StandbySystemDisk",
+                      "get": {"method": "getDashboard"}}})
+        self.assertNotIn("request", data)
+        self.assertNotIn("store", data)
+        self.assertNotIn("store", data["grid"])
+        self.assertRegex(read(os.path.join(ROOT, "debian/control")),
+                         r"openmediavault \(>= 8\.10\.0\)")
+
     def test_form_pages_that_load_data_are_editing_routes(self):
         # OMV loads a form page's data only on a route with editing: true.
         try:

@@ -11,7 +11,7 @@ Vcs-Browser: https://github.com/nader-eloshaiker/openmediavault-standbysystemdis
 
 Package: openmediavault-standbysystemdisk
 Architecture: all
-Depends: openmediavault (>= 8),
+Depends: openmediavault (>= 8.10.0),
          python3 (>= 3.9),
          dosfstools,
          e2fsprogs,
