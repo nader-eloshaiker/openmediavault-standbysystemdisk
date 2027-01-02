@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.0.5](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/compare/v8.0.4...v8.0.5) (2027-01-02)
+
+
+### Bug fixes
+
+* update the Spanish and Russian translations ([d530406](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/commit/d530406ccdca3f8f8aec9cfe2f4d57f88d775166))
+
 ## [8.0.4](https://github.com/nader-eloshaiker/openmediavault-standbysystemdisk/compare/v8.0.3...v8.0.4) (2027-01-02)
 
 
