@@ -962,6 +962,18 @@ class TestSettledCopies(unittest.TestCase):
         self.assertEqual(oc.plan(self.s, "apt", {"root": "empty"}, saved, ch,
                                  D), "copy")
 
+    def test_the_first_change_is_kept(self):
+        self.save()
+        self.write("etc/openmediavault/config.xml", "<config>x")
+        self.assertEqual(self.track(2000)["first"], 2000)
+        self.write("opt/app/compose.yml", "services: {web: {}}")
+        ch = self.track(5000)
+        self.assertEqual((ch["since"], ch["first"]), (5000, 2000))
+        # A changes.json from before 8.0.4 has no "first": use "since".
+        oc.write_json_file(oc.CHANGES, {"fingerprint": "old", "since": 3000,
+                                        "areas": ["/etc"]})
+        self.assertEqual(self.track(6000)["first"], 3000)
+
     def test_forget_clears_both_files(self):
         self.save()
         self.write("etc/openmediavault/config.xml", "<config>x")

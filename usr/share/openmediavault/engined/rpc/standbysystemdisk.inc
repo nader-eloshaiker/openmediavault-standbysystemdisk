@@ -309,6 +309,13 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			$lines[] = gettext(
 				"NOTHING WAS COPIED. The last automatic copy found a device with the standby's serial number, but without the key that Copy now put on the standby. This can be a different device that shows the same serial number. If you installed a new standby disk, make sure that the standby below (model, serial number, size) is that disk. Then click Copy now. If you did not change the standby, do NOT click Copy now. Copy now writes the whole system to the device, with all passwords and keys. First find out what is connected to the NAS.");
 		}
+		if ($this->keepsChanging($st)) {
+			$lines[] = sprintf(gettext(
+				"The system keeps changing, so the plugin has not copied it since %s. The plugin copies a change only when the system stays unchanged for %d days, and each new change starts this time again. The oldest change that is not copied is from %s. If the system works correctly, click Copy now."),
+				$this->whenText($st['last_clone'] ?? NULL),
+				$st['settledays'] ?? 2,
+				$this->whenText($st['pending']['first'] ?? NULL));
+		}
 		if (in_array($state, ["failed", "stale", "missing"])) {
 			$lines[] = gettext(
 				"The last copy failed, the standby disk is missing, or the copy is too old. The standby may not hold a recent system that can start. See Last run below.");
@@ -324,6 +331,17 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 				"Copies follow the system clock. If you save System › Date & Time, the time of the scheduled copy changes. Set the time zone there to the system's time zone.");
 		}
 		return implode("\n\n", $lines);
+	}
+
+	/**
+	 * Changes wait to settle, but the system never stays unchanged long
+	 * enough: only Copy now copies them (docs/design.md).
+	 */
+	private function keepsChanging(array $st)
+	{
+		return !empty($st['pending']['keeps_changing']) &&
+			!empty($st['enabled']) && empty($st['paused']) &&
+			empty($st['booted_from_standby']);
 	}
 
 	/**
@@ -343,6 +361,9 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 			"failed" => $bad, "missing" => $bad, "onstandby" => $bad,
 			"paused" => $warn, "unconfirmed" => $warn,
 		][$state] ?? $grey;
+		if ("ok" === $state && $this->keepsChanging($st)) {
+			$colour = $warn;
+		}
 		$rows = [[
 			"label" => gettext("Standby copy"),
 			"value" => $this->stateText($st),
@@ -630,7 +651,9 @@ class OMVRpcServiceStandbySystemDisk extends \OMV\Rpc\ServiceAbstract
 	{
 		switch ($st['state'] ?? "") {
 		case "ok":
-			return gettext("Up to date");
+			return $this->keepsChanging($st) ?
+				gettext("Waiting for Copy now: the system keeps changing") :
+				gettext("Up to date");
 		case "running":
 			return gettext("Copying now ...");
 		case "stale":

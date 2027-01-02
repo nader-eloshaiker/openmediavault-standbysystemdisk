@@ -393,6 +393,25 @@ class TestStatus(Temp):
         self.assertEqual(p["settle_at"], self.NOW - 3600 + 2 * 86400)
         self.assertIsNone(self.status(copywhen="always")["pending"])
 
+    def test_a_system_that_keeps_changing(self):
+        """gears, December 2026: a change most nights for a week, so no
+        change ever settled and the standby went out of date."""
+        self.fake_engine()
+        D = 86400
+        self.put_status(result="skipped", last_clone=self.NOW - 4 * D)
+        for first, since, want in (
+                (self.NOW - 3 * D - 60, self.NOW - 3600, True),
+                (self.NOW - 3 * D + 60, self.NOW - 3600, False),  # too new
+                (self.NOW - 3 * D - 60, self.NOW - 2 * D, False),  # settled
+                (None, self.NOW - 3600, False)):           # before 8.0.4
+            ch = {"since": since, "areas": ["/etc"]}
+            if first:
+                ch["first"] = first
+            ssd.write_json(ssd.ENGINE_CHANGES, ch)
+            p = self.status()["pending"]
+            self.assertEqual(p["keeps_changing"], want, (first, since))
+            self.assertEqual(p["first"], first or since)
+
     def test_copywhen_setting(self):
         with open(ssd.CONFIG, "w") as f:
             json.dump({"enable": True}, f)
@@ -791,6 +810,45 @@ class TestWatch(Temp):
                   self.devices, config())
         self.assertTrue(any("has not copied the changes yet" in b and "Copy now" in b
                             for b in bodies), bodies)
+
+    def test_keeps_changing_mailed_once_per_run_of_changes(self):
+        D = 86400
+        self.put_status(result="skipped", last_clone=self.NOW - 4 * D,
+                        finished=self.NOW - 3600)
+        ssd.write_json(ssd.ENGINE_CHANGES, {
+            "since": self.NOW - 3600, "first": self.NOW - 4 * D,
+            "areas": ["/etc"]})
+        kw = {"staledays": 7, "settledays": 2}
+        self.assertEqual(len(self.watch(**kw)), 1)
+        self.assertIn("waits for Copy now", self.mails[0])
+        # A new change does not start a new run: no second mail.
+        ssd.write_json(ssd.ENGINE_CHANGES, {
+            "since": self.NOW + D, "first": self.NOW - 4 * D,
+            "areas": ["/etc"]})
+        self.assertEqual(self.watch(self.NOW + D + 60, **kw), [])
+        # Nothing without notifications.
+        self.assertEqual(self.watch(self.NOW + D + 120, notify=False, **kw), [])
+        # A copy ends the run; the next run gets its own mail.
+        os.remove(ssd.ENGINE_CHANGES)
+        self.put_status(result="ok", last_clone=self.NOW + 2 * D,
+                        finished=self.NOW + 2 * D)
+        self.assertEqual(self.watch(self.NOW + 2 * D + 60, **kw), [])
+        ssd.write_json(ssd.ENGINE_CHANGES, {
+            "since": self.NOW + 6 * D - 3600, "first": self.NOW + 2 * D + 3600,
+            "areas": ["/usr"]})
+        self.assertEqual(len(self.watch(self.NOW + 6 * D, **kw)), 1)
+
+    def test_keeps_changing_not_mailed_when_stale(self):
+        # The out-of-date mail already says it; one mail, not two.
+        D = 86400
+        self.put_status(result="skipped", last_clone=self.NOW - 9 * D,
+                        finished=self.NOW - 3600)
+        ssd.write_json(ssd.ENGINE_CHANGES, {
+            "since": self.NOW - 3600, "first": self.NOW - 9 * D,
+            "areas": ["/etc"]})
+        sent = self.watch(staledays=7, settledays=2)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("out of date", sent[0])
 
     def test_failure_mailed_once(self):
         self.put_status(result="failed", exit=1, finished=self.NOW - 60,
